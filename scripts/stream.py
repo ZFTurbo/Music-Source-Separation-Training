@@ -50,7 +50,7 @@ def parse_args(dict_args: Union[Dict[str, Any], None]) -> argparse.Namespace:
     parser.add_argument("--use_tta", action='store_true',
                         help="Flag adds test time augmentation during inference (polarity and channel inverse)."
                              "While this triples the runtime, it reduces noise and slightly improves prediction quality.")
-    parser.add_argument("--lora_checkpoint", type=str, default='', help="Initial checkpoint to LoRA weights")
+    parser.add_argument("--lora_checkpoint_loralib", type=str, default='', help="Initial checkpoint to LoRA weights")
 
     if dict_args is not None:
         args = parser.parse_args([])
@@ -96,7 +96,7 @@ def load_model(args: argparse.Namespace, device: str) -> Tuple[nn.Module, Any]:
 
     if args.start_check_point:
         checkpoint = torch.load(args.start_check_point, weights_only=False, map_location='cpu')
-        load_start_checkpoint(args, model, checkpoint, type_='inference')
+        load_start_checkpoint(args, model, checkpoint, type_='inference', config=config)
 
     if isinstance(args.device_ids, list) and len(args.device_ids) > 1 and not args.force_cpu:
         model = nn.DataParallel(model, device_ids=args.device_ids)
