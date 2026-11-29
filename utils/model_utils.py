@@ -725,9 +725,10 @@ def load_lora_weights(model: torch.nn.Module, lora_path: str, device: str = 'cpu
     Raises:
     ------
     RuntimeError
-        If the file has no LoRA weights, or some of its weights have no matching layer in the model.
+        If the file has no LoRA weights, some of its weights have no matching layer in the model,
+        or some LoRA layers of the model get no weights from it.
     """
-    lora_state_dict = torch.load(lora_path, map_location=device)
+    lora_state_dict = torch.load(lora_path, map_location=device, weights_only=False)
     if 'model_state_dict' in lora_state_dict:
         # Checkpoints saved by train.py keep the LoRA weights under 'model_state_dict'
         lora_state_dict = lora_state_dict['model_state_dict']
@@ -735,20 +736,32 @@ def load_lora_weights(model: torch.nn.Module, lora_path: str, device: str = 'cpu
     lora_state_dict = {k.removeprefix('module.'): v for k, v in lora_state_dict.items()}
     if not any('lora_' in k for k in lora_state_dict):
         raise RuntimeError(f"No LoRA weights found in {lora_path}.")
-    unexpected_keys = model.load_state_dict(lora_state_dict, strict=False).unexpected_keys
-    if unexpected_keys:
+    result = model.load_state_dict(lora_state_dict, strict=False)
+    if result.unexpected_keys:
         raise RuntimeError(
-            f"{len(unexpected_keys)} weights in {lora_path} have no matching layer in the model "
-            f"(e.g. {unexpected_keys[0]}). Check that the 'lora' section of the config matches the one used in training."
+            f"{len(result.unexpected_keys)} weights in {lora_path} have no matching layer in the model "
+            f"(e.g. {result.unexpected_keys[0]}). Check that the 'lora' section of the config matches the one used in training."
+        )
+    missing_lora_keys = [k for k in result.missing_keys if 'lora_' in k]
+    if missing_lora_keys:
+        raise RuntimeError(
+            f"{len(missing_lora_keys)} LoRA weights of the model are not in {lora_path} "
+            f"(e.g. {missing_lora_keys[0]}). Check that the LoRA checkpoint was trained with this model and config."
         )
 
 
 def get_lora(args, config, model):
+    should_print = not dist.is_initialized() or dist.get_rank() == 0
+    # train.py only applies a LoRA checkpoint when LoRA training is on
+    if args.lora_checkpoint_loralib and not args.train_lora_loralib and should_print:
+        print('Warning: --lora_checkpoint_loralib only works together with --train_lora_loralib, ignore it')
+    if args.lora_checkpoint_peft and not args.train_lora_peft and should_print:
+        print('Warning: --lora_checkpoint_peft only works together with --train_lora_peft, ignore it')
     if args.train_lora_loralib:
         import loralib as lora
         model = bind_lora_to_model(config, model)
         if args.lora_checkpoint_loralib:
-            if not dist.is_initialized() or dist.get_rank() == 0:
+            if should_print:
                 print(f"Loading LoRA weights from: {args.lora_checkpoint_loralib}")
             load_lora_weights(model, args.lora_checkpoint_loralib)
         lora.mark_only_lora_as_trainable(model)
