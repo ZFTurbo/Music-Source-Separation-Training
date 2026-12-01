@@ -71,6 +71,11 @@ class Attend(nn.Module):
         if not torch.cuda.is_available() or not flash:
             return
 
+        if torch.version.hip is not None:
+            print_once('ROCm/HIP GPU detected, enabling flash, mem efficient, and math attention if input tensor is on cuda')
+            self.cuda_config = FlashAttentionConfig(True, True, True)
+            return
+
         device_properties = torch.cuda.get_device_properties(torch.device('cuda'))
         device_version = version.parse(f'{device_properties.major}.{device_properties.minor}')
 
