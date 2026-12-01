@@ -195,8 +195,9 @@ def demix(
     pad_batch = is_compiled_model(model)
 
     use_amp = getattr(config.training, 'use_amp', True)
+    from utils.settings import get_amp_dtype
 
-    with torch.cuda.amp.autocast(enabled=use_amp):
+    with torch.autocast(device_type='cuda', dtype=get_amp_dtype(config), enabled=use_amp):
         # no_grad, not inference_mode: during training validation the model fills its lazy caches
         # (rotary 'cached_freqs'), and inference tensors there break the next compiled training backward
         with torch.no_grad():

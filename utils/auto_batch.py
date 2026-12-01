@@ -193,10 +193,12 @@ def _select_max_batch(model, ema_model, config, args, device, device_ids,
         optimizer = get_optimizer(config, model)
         if resume_optimizer is not None:
             optimizer.load_state_dict(copy.deepcopy(resume_optimizer))
+        from utils.settings import get_amp_dtype
+        use_scaler = bool(use_amp) and get_amp_dtype(config) == torch.float16  # same as train.py
         try:
-            scaler = torch.amp.GradScaler('cuda', enabled=bool(use_amp))
+            scaler = torch.amp.GradScaler('cuda', enabled=use_scaler)
         except (AttributeError, TypeError):
-            scaler = torch.cuda.amp.GradScaler(enabled=bool(use_amp))
+            scaler = torch.cuda.amp.GradScaler(enabled=use_scaler)
         loss_fn = choice_loss(args, config)
         probe_args = copy.copy(args)
         probe_args.num_workers = 0

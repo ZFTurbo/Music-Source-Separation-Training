@@ -142,4 +142,5 @@ training:
   optimizer: adam
   other_fix: false # it's needed for checking on multisong dataset if other is actually instrumental
   use_amp: true # enable or disable usage of mixed precision (float16) - usually it must be true
+  amp_dtype: float16 # optional: float16 (default, uses GradScaler) or bfloat16 (no GradScaler, more stable on Ampere and newer GPUs)
 ```

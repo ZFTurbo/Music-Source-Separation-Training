@@ -27,6 +27,21 @@ INTERNAL_LOSS_MODELS = (
         'scnet_roformer',)
 
 
+def get_amp_dtype(config) -> torch.dtype:
+    """
+    Autocast dtype from `training.amp_dtype` ('float16' by default, or 'bfloat16').
+    bfloat16 has the fp32 exponent range, so it needs no GradScaler: with float16 some models
+    (e.g. scnet_roformer) hit inf gradients, the scaler keeps halving its scale and the gradients
+    underflow to zero, so training silently stops.
+    """
+    name = str(getattr(config.training, 'amp_dtype', 'float16')).lower()
+    dtypes = {'float16': torch.float16, 'fp16': torch.float16, 'half': torch.float16,
+              'bfloat16': torch.bfloat16, 'bf16': torch.bfloat16}
+    if name not in dtypes:
+        raise ValueError(f"training.amp_dtype must be float16 or bfloat16, got '{name}'")
+    return dtypes[name]
+
+
 def resolve_training_loss(args):
     """Resolve the loss after the effective model type is known."""
     if (not hasattr(args, '_requested_loss')

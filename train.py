@@ -17,7 +17,7 @@ from typing import List, Callable, Union
 import torch.distributed as dist
 from torch.optim.swa_utils import AveragedModel, get_ema_multi_avg_fn
 
-from utils.settings import INTERNAL_LOSS_MODELS, get_scheduler, parse_args_train, initialize_environment_ddp, \
+from utils.settings import INTERNAL_LOSS_MODELS, get_amp_dtype, get_scheduler, parse_args_train, initialize_environment_ddp, \
     initialize_environment, get_model_from_config, wandb_init
 from utils.model_utils import save_weights, normalize_batch, \
     save_last_weights, initialize_model_and_device
@@ -86,7 +86,7 @@ def compute_training_loss(model, config, args, data, device, device_ids, multi_l
 
     if normalize:
         x, y = normalize_batch(x, y)
-    with torch.cuda.amp.autocast(enabled=use_amp):
+    with torch.autocast(device_type='cuda', dtype=get_amp_dtype(config), enabled=use_amp):
         return forward_step(x, y, active_stem_ids, get_internal_loss, model, multi_loss, device_ids), None
 
 
@@ -153,8 +153,24 @@ def train_one_epoch(model: torch.nn.Module, config: ConfigDict, args: argparse.N
 
             scaler.unscale_(optimizer)
 
+            grad_norm = None
             if config.training.grad_clip:
-                nn.utils.clip_grad_norm_(model.parameters(), config.training.grad_clip)
+                grad_norm = nn.utils.clip_grad_norm_(model.parameters(), config.training.grad_clip)
+
+            if not scaler.is_enabled():
+                # No GradScaler (fp32 / bfloat16) -> nothing skips a step with inf/nan gradients,
+                # and one such Adam step turns all weights into nan. Skip it like GradScaler does.
+                if grad_norm is not None:
+                    # the total norm from clip_grad_norm_ is non-finite if any gradient is
+                    finite = torch.isfinite(grad_norm)
+                else:
+                    grads = [p.grad for p in model.parameters() if p.grad is not None]
+                    finite = torch.isfinite(torch.stack([g.detach().float().norm() for g in grads]).sum()) if grads else True
+                if not finite:
+                    optimizer.zero_grad(set_to_none=True)
+                    if should_print:
+                        print(f'\nWarning: non-finite gradients at step {i}, skip the optimizer step')
+                    continue
 
             previous_scale = scaler.get_scale()
             if not math.isfinite(previous_scale) or previous_scale <= 0:
@@ -473,7 +489,8 @@ def _train_model(args, rank, world_size, batch_report_attempt=None):
         all_losses = {}
 
     multi_loss = choice_loss(args, config)
-    scaler = GradScaler()
+    # Loss scaling is needed only for float16; bfloat16 has the fp32 exponent range
+    scaler = GradScaler(enabled=use_amp and get_amp_dtype(config) == torch.float16)
 
     if args.set_per_process_memory_fraction:
         torch.cuda.set_per_process_memory_fraction(1.0)
