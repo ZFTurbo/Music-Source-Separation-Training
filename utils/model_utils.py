@@ -64,6 +64,53 @@ def compile_model(model: torch.nn.Module, inplace: bool = False) -> torch.nn.Mod
     return torch.compile(model, dynamic=False)
 
 
+def half_model(model: torch.nn.Module, config: ConfigDict) -> torch.nn.Module:
+    """
+    Run the network of roformer-like models (band_split -> layers -> mask_estimators) in pure fp16 for inference.
+
+    Instead of autocast (use_amp) the weights and all activations of the network are fp16: no per-op casts and
+    the residual stream / norms work on fp16 tensors (BS-Roformer 6 stems on A6000 with torch.compile:
+    ~2% faster, ~6% less VRAM, same SDR).
+    STFT / iSTFT stay in fp32: the band split input is cast to fp16 and the masks are cast back to fp32.
+    Rotary embeddings stay in fp32: angles = position * freq lose precision in fp16 for positions above ~1000
+    (-0.015 dB in fp16, totally broken output in bf16).
+    Sets config.training.use_amp = False, so demix doesn't wrap the model into autocast.
+    Call before compile_model / DataParallel. Other models are returned unchanged.
+    """
+    if not all(hasattr(model, name) for name in ("layers", "band_split", "mask_estimators")):
+        print("Warning: --half is supported only for roformer-like models (band_split, layers, mask_estimators), ignore it")
+        return model
+
+    print("Use fp16 for model network (STFT / iSTFT and rotary embeddings stay in fp32)")
+    for name in ("band_split", "layers", "final_norm", "mask_estimators"):
+        if hasattr(model, name):
+            getattr(model, name).half()
+
+    try:
+        from rotary_embedding_torch import RotaryEmbedding
+        for m in model.modules():
+            if isinstance(m, RotaryEmbedding):
+                m.float()
+    except ImportError:
+        pass
+
+    model.band_split.register_forward_pre_hook(_half_input_hook)
+    for mask_estimator in model.mask_estimators:
+        mask_estimator.register_forward_hook(_float_output_hook)
+
+    config.training.use_amp = False
+    return model
+
+
+# module-level hooks (not lambdas), so a half model can be pickled for multi-GPU validation processes
+def _half_input_hook(module, args):
+    return (args[0].half(),) + tuple(args[1:])
+
+
+def _float_output_hook(module, args, output):
+    return output.float()
+
+
 def is_compiled_model(model: torch.nn.Module) -> bool:
     model = getattr(model, "module", model)  # DDP / DataParallel wrapper
     return hasattr(model, "_orig_mod") or getattr(model, "compiled_submodules", False)
@@ -272,8 +319,8 @@ def demix(
                 if length_init > 2 * border and border > 0:
                     estimated_sources = estimated_sources[..., border:-border]
 
-            estimated_sources = estimated_sources.cpu().numpy()
-            np.nan_to_num(estimated_sources, copy=False, nan=0.0)
+            # nan_to_num on accumulation device (GPU) is much faster than numpy on CPU (~0.1 sec for a 1 min track)
+            estimated_sources = estimated_sources.nan_to_num_(nan=0.0).cpu().numpy()
 
     # Return the result as a dictionary or a single array
     if mode == "demucs":

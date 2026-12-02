@@ -19,7 +19,7 @@ sys.path.append(current_dir)
 from utils.audio_utils import normalize_audio, denormalize_audio, draw_spectrogram
 from utils.settings import get_model_from_config, parse_args_inference
 from utils.model_utils import bigshifts_wrapper
-from utils.model_utils import prefer_target_instrument, apply_tta, load_start_checkpoint, compile_model
+from utils.model_utils import prefer_target_instrument, apply_tta, load_start_checkpoint, compile_model, half_model
 
 import warnings
 
@@ -221,6 +221,12 @@ def proc_folder(dict_args):
         model = model.merge_and_unload()
 
     print("Instruments: {}".format(config.training.instruments))
+
+    if getattr(args, 'half', False):
+        if device.startswith('cuda'):
+            model = half_model(model, config)
+        else:
+            print('Warning: --half is supported only for CUDA, ignore it')
 
     # in case multiple CUDA GPUs are used and --device_ids arg is passed
     if isinstance(args.device_ids, list) and len(args.device_ids) > 1 and not args.force_cpu:

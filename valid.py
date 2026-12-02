@@ -19,7 +19,7 @@ from pathlib import Path
 from utils.settings import get_model_from_config, logging, write_results_in_file, parse_args_valid
 from utils.audio_utils import normalize_audio, denormalize_audio, read_audio_transposed, \
     draw_2_mel_spectrogram
-from utils.model_utils import demix, prefer_target_instrument, apply_tta, load_start_checkpoint, compile_model
+from utils.model_utils import demix, prefer_target_instrument, apply_tta, load_start_checkpoint, compile_model, half_model
 from utils.metrics import get_metrics
 
 import warnings
@@ -850,6 +850,12 @@ def check_validation(dict_args):
         model = PeftModel.from_pretrained(model, args.lora_checkpoint_peft)
         model = model.merge_and_unload()
     print(f"Instruments: {config.training.instruments}")
+
+    if getattr(args, 'half', False):
+        if torch.cuda.is_available():
+            model = half_model(model, config)
+        else:
+            print('Warning: --half is supported only for CUDA, ignore it')
 
     device_ids = args.device_ids
     if torch.cuda.is_available():

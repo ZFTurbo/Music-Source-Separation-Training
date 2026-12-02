@@ -198,6 +198,8 @@ def parse_args_valid(dict_args: Union[Dict, None]) -> argparse.Namespace:
                              " bs_roformer, swin_upernet, bandit")
     parser.add_argument("--compile", action='store_true',
                         help="Use torch.compile for faster inference (single GPU only, first batch compiles 1-4 min)")
+    parser.add_argument("--half", action='store_true',
+                        help="Run the network of roformer models in pure fp16 instead of autocast (CUDA only, same quality)")
     parser.add_argument("--config_path", type=str, help="Path to config file")
     parser.add_argument("--start_check_point", type=str, default='', help="Initial checkpoint"
                                                                           " to valid weights")
@@ -255,6 +257,8 @@ def parse_args_inference(dict_args: Union[Dict, None]) -> argparse.Namespace:
                              " scnet, scnet_unofficial, segm_models, swin_upernet, torchseg")
     parser.add_argument("--compile", action='store_true',
                         help="Use torch.compile for faster inference (single GPU only, first batch compiles 1-4 min)")
+    parser.add_argument("--half", action='store_true',
+                        help="Run the network of roformer models in pure fp16 instead of autocast (CUDA only, same quality)")
     parser.add_argument("--config_path", type=str, help="path to config file")
     parser.add_argument("--start_check_point", type=str, default='', help="Initial checkpoint to valid weights")
     parser.add_argument("--input_folder", type=str, help="folder with mixtures to process")
