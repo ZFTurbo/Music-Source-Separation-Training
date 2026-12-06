@@ -54,8 +54,9 @@ def run_folder(
     model.eval()
 
     # Recursively collect all files from input directory
+    # (escape the folder so names like "Album [2024]" are not treated as glob patterns)
     mixture_paths = sorted(
-        glob.glob(os.path.join(args.input_folder, "**/*.*"), recursive=True)
+        glob.glob(os.path.join(glob.escape(args.input_folder), "**/*.*"), recursive=True)
     )
     mixture_paths = [p for p in mixture_paths if os.path.isfile(p)]
 
