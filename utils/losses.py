@@ -1,4 +1,5 @@
 import argparse
+from functools import lru_cache
 from typing import Any, Optional, Callable, Union
 
 import auraloss
@@ -6,9 +7,10 @@ import torch.nn.functional as F
 import torch
 from ml_collections import ConfigDict
 from torch import nn
-from torch_log_wmse import LogWMSE
 import librosa
 from torchaudio.transforms import AmplitudeToDB
+
+from utils.metrics import build_log_wmse
 
 
 class BleedFullPenaltyLoss(nn.Module):
@@ -388,17 +390,25 @@ def choice_loss(
         )
 
     if 'log_wmse_loss' in args.loss:
-        log_wmse = LogWMSE(
-            audio_length=int(getattr(config.audio, 'chunk_size', 485100))
-                         // int(getattr(config.audio, 'sample_rate', 44100)),
-            sample_rate=int(getattr(config.audio, 'sample_rate', 44100)),
-            return_as_loss=True,
-            bypass_filter=getattr(config.training, 'bypass_filter', False),
-        )
-        loss_fns.append(
-            lambda y_pred, y_true, x: log_wmse(x, y_pred, y_true)
-                                           * args.log_wmse_loss_coef
-        )
+        @lru_cache(maxsize=1)
+        def wmse_for_input(device, num_samples):
+            return build_log_wmse(
+                sample_rate=int(getattr(config.audio, 'sample_rate', 44100)),
+                num_samples=num_samples,
+                as_loss=True,
+                bypass_filter=getattr(config.training, 'bypass_filter', False),
+            ).to(device)
+
+        def log_wmse_loss(y_pred, y_true, x):
+            # torch-log-wmse takes [batch, channel, stem, time].
+            if y_pred.ndim == 3:
+                y_pred = y_pred.unsqueeze(1)
+            if y_true.ndim == 3:
+                y_true = y_true.unsqueeze(1)
+            wmse = wmse_for_input(x.device, x.shape[-1])
+            return wmse(x, y_pred.transpose(1, 2), y_true.transpose(1, 2)) * args.log_wmse_loss_coef
+
+        loss_fns.append(log_wmse_loss)
 
     if 'l1_snr_loss' in args.loss:
         loss_fns.append(

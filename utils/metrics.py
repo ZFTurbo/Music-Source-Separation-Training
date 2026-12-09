@@ -125,11 +125,27 @@ def L1Freq_metric(
     return ret
 
 
+def build_log_wmse(sample_rate: int, num_samples: int, *, as_loss: bool, bypass_filter: bool = False):
+    """Select the metric or loss across the torch-log-wmse 1.0 API split."""
+    import torch_log_wmse
+
+    if hasattr(torch_log_wmse, 'LogWMSELoss'):
+        cls = torch_log_wmse.LogWMSELoss if as_loss else torch_log_wmse.LogWMSE
+        return cls(sample_rate=sample_rate, bypass_filter=bypass_filter)
+    return torch_log_wmse.LogWMSE(
+        audio_length=num_samples / sample_rate,
+        sample_rate=sample_rate,
+        return_as_loss=as_loss,
+        bypass_filter=bypass_filter,
+    )
+
+
 def LogWMSE_metric(
         reference: np.ndarray,
         estimate: np.ndarray,
         mixture: np.ndarray,
         device: str = 'cpu',
+        sample_rate: int = 44100,
 ) -> float:
     """
     Calculate the Log-WMSE (Logarithmic Weighted Mean Squared Error) between the reference, estimate, and mixture signals.
@@ -158,19 +174,14 @@ def LogWMSE_metric(
     float
         The Log-WMSE value, which quantifies the difference between the reference and estimated signal on a logarithmic scale.
     """
-    from torch_log_wmse import LogWMSE
-    log_wmse = LogWMSE(
-        audio_length=reference.shape[-1] / 44100,  # audio length in seconds
-        sample_rate=44100,  # sample rate of 44100 Hz
-        return_as_loss=False,  # return as loss (False means return as metric)
-        bypass_filter=False,  # bypass frequency filtering (False means apply filter)
-    )
+    log_wmse = build_log_wmse(sample_rate, reference.shape[-1], as_loss=False).to(device)
 
-    reference = torch.from_numpy(reference).unsqueeze(0).unsqueeze(0).to(device)
-    estimate = torch.from_numpy(estimate).unsqueeze(0).unsqueeze(0).to(device)
+    # torch_log_wmse expects [batch, channel, stem, time] and [batch, channel, time] for the mixture
+    reference = torch.from_numpy(reference).unsqueeze(0).unsqueeze(2).to(device)
+    estimate = torch.from_numpy(estimate).unsqueeze(0).unsqueeze(2).to(device)
     mixture = torch.from_numpy(mixture).unsqueeze(0).to(device)
 
-    res = log_wmse(mixture, reference, estimate)
+    res = log_wmse(mixture, estimate, reference)
     return float(res.cpu().numpy())
 
 
@@ -452,7 +463,8 @@ def get_metrics(
         estimate: np.ndarray,
         mix: np.ndarray,
         device: str = 'cpu',
-        k: float =10
+        k: float = 10,
+        sample_rate: int = 44100,
 ) -> Dict[str, float]:
     """
     Calculate a list of metrics to evaluate the performance of audio source separation models.
@@ -510,7 +522,7 @@ def get_metrics(
         result['l1_freq'] = L1Freq_metric(reference, estimate, device=device)
 
     if 'log_wmse' in metrics:
-        result['log_wmse'] = LogWMSE_metric(reference, estimate, mix, device)
+        result['log_wmse'] = LogWMSE_metric(reference, estimate, mix, device, sample_rate)
 
     if 'aura_stft' in metrics:
         result['aura_stft'] = AuraSTFT_metric(reference, estimate, device)

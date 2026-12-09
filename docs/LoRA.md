@@ -66,8 +66,8 @@ python train.py --model_type scnet \
   --data_path datasets/moisesdb/train_tracks \
   --valid_path datasets/moisesdb/valid \
   --device_ids 0 \
-  --metrics neg_log_wmse l1_freq sdr \
-  --metric_for_scheduler neg_log_wmse \
+  --metrics log_wmse l1_freq sdr \
+  --metric_for_scheduler log_wmse \
   --train_lora_loralib
 ```
 
@@ -79,7 +79,7 @@ python valid.py --model_type scnet \
   --store_dir results_store/ \
   --valid_path datasets/moisesdb/valid \
   --device_ids 0 \
-  --metrics neg_log_wmse l1_freq si_sdr sdr aura_stft aura_mrstft bleedless fullness \
+  --metrics log_wmse l1_freq si_sdr sdr aura_stft aura_mrstft bleedless fullness \
   --lora_checkpoint_loralib weights/lora_last_scnet.ckpt
 ```
 

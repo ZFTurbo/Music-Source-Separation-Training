@@ -181,7 +181,7 @@ print(result.per_track["sdr"])     # instrument -> individual scores
 
 Supported metrics are exposed as `msst.SUPPORTED_VALIDATION_METRICS` and typed
 as `msst.ValidationMetric`: `sdr`, `k_sdr`, `si_sdr`, `l1_freq`,
-`neg_log_wmse`, `aura_stft`, `aura_mrstft`, `bleedless`, `fullness`, `l1_snr`,
+`log_wmse`, `aura_stft`, `aura_mrstft`, `bleedless`, `fullness`, `l1_snr`,
 `bleedless_mr`, and `fullness_mr`.
 
 `ValidationResult.averages` is `dict[str, float]`.
