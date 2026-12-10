@@ -351,7 +351,8 @@ def process_audio_files(
                 estimates,
                 mix_orig,
                 device=device,
-                k=k
+                k=k,
+                sample_rate=sr,
             )
 
             # --- update metrics + progress ---
