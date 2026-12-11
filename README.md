@@ -26,7 +26,7 @@ Available models for training:
 * BS Conformer Key: `bs_conformer`
 * SCNet Tran Key: `scnet_tran`.
 * SCNet Masked Key: `scnet_masked`.
-* SC-Former Key: `scnet_roformer`.
+* SC-Former Key: `sc_former` (old key `scnet_roformer` still works).
 * SubRoformer [[Paper](https://arxiv.org/abs/2611.08130), [Repository](https://github.com/ArchiMickey/SubRoformer), [Official weights](https://huggingface.co/archimickey/SubRoformer/tree/main)] Key: `sub_roformer`.
 * DBS - Dynamic-Band-Splitting  [[Paper](https://arxiv.org/pdf/2610.14993), [Repository](https://github.com/JusperLee/Dynamic-Band-Splitting)] Key: `dbs_bsrnn`, `dbs_mel_roformer`, `dbs_bs_roformer`.
 * VitMel_RoFormer [[Repository](https://github.com/qiuqiangkong/music_source_separation)] Key: `vit_mel_roformer`.

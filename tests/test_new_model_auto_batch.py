@@ -20,7 +20,7 @@ from utils.auto_batch import select_max_batch
         "dbs_bsrnn",
         "dbs_bs_roformer",
         "dbs_mel_roformer",
-        "scnet_roformer",
+        "sc_former",
         "bs_roformer_official",
         "mel_roformer_official",
         "vit_mel_roformer",

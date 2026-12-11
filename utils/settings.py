@@ -24,14 +24,15 @@ INTERNAL_LOSS_MODELS = (
         'dbs_bsrnn',
         'dbs_bs_roformer',
         'dbs_mel_roformer',
-        'scnet_roformer',)
+        'sc_former',
+        'scnet_roformer',)  # deprecated alias of sc_former
 
 
 def get_amp_dtype(config) -> torch.dtype:
     """
     Autocast dtype from `training.amp_dtype` ('float16' by default, or 'bfloat16').
     bfloat16 has the fp32 exponent range, so it needs no GradScaler: with float16 some models
-    (e.g. scnet_roformer) hit inf gradients, the scaler keeps halving its scale and the gradients
+    (e.g. sc_former) hit inf gradients, the scaler keeps halving its scale and the gradients
     underflow to zero, so training silently stops.
     """
     name = str(getattr(config.training, 'amp_dtype', 'float16')).lower()
@@ -414,9 +415,9 @@ def get_model_from_config(model_type: str, config_path: str) -> Tuple[nn.Module,
     elif model_type == 'scnet':
         from models.scnet import SCNet
         model = SCNet(**config.model)
-    elif model_type == 'scnet_roformer':
-        from models.scnet_roformer import SCNetRoformer
-        model = SCNetRoformer(**dict(config.model))
+    elif model_type in ('sc_former', 'scnet_roformer'):  # 'scnet_roformer' is a deprecated alias
+        from models.sc_former import SCFormer
+        model = SCFormer(**dict(config.model))
     elif model_type == 'scnet_tran':
         from models.scnet.scnet_tran import SCNet_Tran
         model = SCNet_Tran(**config.model)

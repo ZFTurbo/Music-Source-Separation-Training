@@ -33,7 +33,7 @@ model:
   multi_stft_n_fft: 2048
 
 training:
-  model_type: scnet_roformer
+  model_type: sc_former
   batch_size: 2
   gradient_accumulation_steps: 1
   grad_clip: 0

@@ -575,7 +575,7 @@ class SDblock(nn.Module):
         return output, skip, lengths, original_lengths
 
 
-class SCNetRoformer(nn.Module):
+class SCFormer(nn.Module):
     """
     SCNet with dual-path transformers, ConvNeXt encoder blocks and one decoder per source
     predicting complex masks.
