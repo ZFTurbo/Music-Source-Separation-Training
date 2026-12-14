@@ -270,6 +270,9 @@ def parse_args_inference(dict_args: Union[Dict, None]) -> argparse.Namespace:
     parser.add_argument("--device_ids", nargs='+', type=int, default=0, help='list of gpu ids')
     parser.add_argument("--extract_instrumental", action='store_true',
                         help="invert vocals to get instrumental if provided")
+    parser.add_argument("--instruments", nargs='+', type=str, default=None,
+                        help="Only save these instruments, e.g. --instruments vocals drums. Default: all instruments."
+                             " Use 'instrumental' together with --extract_instrumental")
     parser.add_argument("--disable_detailed_pbar", action='store_true', help="disable detailed progress bar")
     parser.add_argument("--force_cpu", action='store_true', help="Force the use of CPU even if CUDA is available")
     parser.add_argument("--flac_file", action='store_true', help="Output flac file instead of wav")

@@ -31,7 +31,8 @@ def run_folder(
     args: "argparse.Namespace",
     config: dict,
     device: "torch.device",
-    verbose: bool = False
+    verbose: bool = False,
+    selected_instruments: list[str] | None = None
 ) -> None:
     """
     Process a folder of audio files for source separation.
@@ -48,6 +49,9 @@ def run_folder(
         Device for model inference (CPU or CUDA).
     verbose : bool, optional
         If True, prints detailed information during processing. Default is False.
+    selected_instruments : list[str] | None, optional
+        Write only these instruments ('instrumental' is allowed with --extract_instrumental).
+        Default is None, which writes all instruments.
     """
 
     start_time = time.time()
@@ -65,6 +69,13 @@ def run_folder(
     print(f"Total files found: {len(mixture_paths)}. Using sample rate: {sample_rate}")
 
     instruments: list[str] = prefer_target_instrument(config)[:]
+    if selected_instruments is not None:
+        available = instruments[:]
+        if args.extract_instrumental and "instrumental" not in available:
+            available.append("instrumental")
+        unknown = [instr for instr in selected_instruments if instr not in available]
+        if unknown:
+            raise ValueError(f"Unknown instruments: {unknown}. Available: {available}")
     os.makedirs(args.store_dir, exist_ok=True)
 
     # Wrap paths with progress bar if not in verbose mode
@@ -144,6 +155,8 @@ def run_folder(
                 instruments.append("instrumental")
 
         for instr in instruments:
+            if selected_instruments is not None and instr not in selected_instruments:
+                continue
             estimates = waveforms_orig[instr]
 
             peak: float = float(np.abs(estimates).max())
@@ -243,7 +256,7 @@ def proc_folder(dict_args):
 
     print("Model load time: {:.2f} sec".format(time.time() - model_load_start_time))
 
-    run_folder(model, args, config, device, verbose=True)
+    run_folder(model, args, config, device, verbose=True, selected_instruments=args.instruments)
 
 
 if __name__ == "__main__":

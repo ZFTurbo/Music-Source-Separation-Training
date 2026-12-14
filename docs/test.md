@@ -97,6 +97,8 @@ The script accepts the following arguments:
     
 *   `--extract_instrumental`: Invert vocals to obtain instrumental output if available.
     
+*   `--instruments`: Save only these stems, e.g. `--instruments vocals drums`. Default is all stems.
+    
 *   `--disable_detailed_pbar`: Disable the detailed progress bar.
     
 *   `--force_cpu`: Force the use of the CPU, even if CUDA is available.
