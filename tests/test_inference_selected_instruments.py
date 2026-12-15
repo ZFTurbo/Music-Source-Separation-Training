@@ -65,6 +65,29 @@ class TestInferenceSelectedInstruments(unittest.TestCase):
         with patch.object(sys, 'argv', ['inference.py']):
             self.assertIsNone(parse_args_inference(None).instruments)
 
+    def test_reads_selection_from_args(self):
+        # Library callers that build args with 'instruments' and call run_folder directly
+        self.assertEqual(self.run_folder(None, instruments=['bass']), ['bass.wav'])
+
+    def test_proc_folder_rejects_unknown_instrument_before_loading_checkpoint(self):
+        config = ConfigDict({
+            'audio': {'sample_rate': 44100},
+            'inference': {},
+            'training': {'instruments': ['vocals', 'bass', 'drums']},
+        })
+        load = Mock()
+        with patch.object(inference, 'get_model_from_config', return_value=(Mock(), config)), \
+                patch.object(inference.torch, 'load', load):
+            with self.assertRaisesRegex(ValueError, "Unknown instruments: \\['guitar'\\]"):
+                inference.proc_folder({
+                    'model_type': 'mdx23c',
+                    'config_path': 'unused.yaml',
+                    'start_check_point': 'unused.ckpt',
+                    'force_cpu': True,
+                    'instruments': ['guitar'],
+                })
+        load.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

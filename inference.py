@@ -26,6 +26,25 @@ import warnings
 warnings.filterwarnings("ignore")
 
 
+def validate_selected_instruments(
+    config: dict,
+    selected_instruments: list[str],
+    extract_instrumental: bool
+) -> None:
+    """
+    Raise ValueError if any selected instrument is not produced by this config.
+
+    'instrumental' counts as available when extract_instrumental is set.
+    Only the config is needed, so this can run before the model is loaded.
+    """
+    available: list[str] = prefer_target_instrument(config)[:]
+    if extract_instrumental and "instrumental" not in available:
+        available.append("instrumental")
+    unknown = [instr for instr in selected_instruments if instr not in available]
+    if unknown:
+        raise ValueError(f"Unknown instruments: {unknown}. Available: {available}")
+
+
 def run_folder(
     model: "torch.nn.Module",
     args: "argparse.Namespace",
@@ -51,7 +70,7 @@ def run_folder(
         If True, prints detailed information during processing. Default is False.
     selected_instruments : list[str] | None, optional
         Write only these instruments ('instrumental' is allowed with --extract_instrumental).
-        Default is None, which writes all instruments.
+        Default is None, which uses `args.instruments` if set, otherwise writes all instruments.
     """
 
     start_time = time.time()
@@ -69,13 +88,10 @@ def run_folder(
     print(f"Total files found: {len(mixture_paths)}. Using sample rate: {sample_rate}")
 
     instruments: list[str] = prefer_target_instrument(config)[:]
+    if selected_instruments is None:
+        selected_instruments = getattr(args, "instruments", None)
     if selected_instruments is not None:
-        available = instruments[:]
-        if args.extract_instrumental and "instrumental" not in available:
-            available.append("instrumental")
-        unknown = [instr for instr in selected_instruments if instr not in available]
-        if unknown:
-            raise ValueError(f"Unknown instruments: {unknown}. Available: {available}")
+        validate_selected_instruments(config, selected_instruments, args.extract_instrumental)
     os.makedirs(args.store_dir, exist_ok=True)
 
     # Wrap paths with progress bar if not in verbose mode
@@ -226,6 +242,9 @@ def proc_folder(dict_args):
     model, config = get_model_from_config(args.model_type, args.config_path)
     if 'model_type' in config.training:
         args.model_type = config.training.model_type
+    # Fail on a typo in --instruments before spending time on loading the checkpoint
+    if args.instruments is not None:
+        validate_selected_instruments(config, args.instruments, args.extract_instrumental)
     if args.start_check_point:
         checkpoint = torch.load(args.start_check_point, weights_only=False, map_location='cpu')
         load_start_checkpoint(args, model, checkpoint, type_='inference', config=config)
