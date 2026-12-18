@@ -37,7 +37,7 @@ accelerate = ["accelerate", "huggingface-hub>=0.23.0"]
 lora-loralib = ["loralib"]
 lora-peft = ["peft"]
 optimizer-8bit = ["bitsandbytes ; platform_system == 'Linux' and platform_machine == 'x86_64'"]
-optimizer-muon = ["pytorch-optimizer"]
+optimizer-muon = ["pytorch-optimizer>=3.8.2,<3.10"]
 optimizer-prodigy = ["prodigyopt>=1.1.2"]
 sageattention = ["sageattention ; platform_system == 'Linux' and platform_machine == 'x86_64'"]
 scheduler = ["transformers"]
@@ -120,6 +120,16 @@ scnet_unofficial = [
   "mamba-ssm ; platform_system == 'Linux' and platform_machine == 'x86_64'"
 ]
 segm_models = ["segmentation-models-pytorch", "timm"]
+stem_fission = [
+  "beartype",
+  "einops",
+  "librosa",
+  "packaging",
+  "rotary-embedding-torch",
+  "safetensors",
+  "timm>=1.0",
+  "torchaudio"
+]
 swin_upernet = ["transformers"]
 torchseg = ["torchseg", "timm"]
 

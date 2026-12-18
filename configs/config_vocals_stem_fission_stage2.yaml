@@ -1,0 +1,99 @@
+# Stem Fission - Stage 2: convert the converged Stage 1 checkpoint into a 3-pass MIMO model and
+# fine-tune on authentic mixtures. Paper: 30 epochs, LR 1.5e-4 cosine to 1e-5, pass weights 1:2:3.
+# Start from the Stage 1 EMA weights:  --start_check_point <stage1_ema.ckpt>
+
+audio:
+  chunk_size: 352800        # 8 s at 44.1 kHz -> 801 STFT frames at hop 441
+  dim_f: 1024
+  dim_t: 801
+  hop_length: 441
+  n_fft: 2048
+  num_channels: 2
+  sample_rate: 44100
+  min_mean_abs: 0.001
+
+model:
+  dim: 512
+  depth: 8
+  heads: 8
+  dim_head: 64
+  ff_mult: 4
+  attn_dropout: 0.0
+  ff_dropout: 0.0
+  flash_attn: true
+  stereo: true
+  num_stems: 1
+  sample_rate: 44100
+  stft_n_fft: 2048
+  stft_hop_length: 441
+  stft_win_length: 2048
+  stft_normalized: false
+  zero_dc: true
+  # SFC-CA front end / decoder
+  sfc_dim: 192
+  sfc_num_bands: 256
+  sfc_heads: 8
+  sfc_ff_mult: 4
+  sfc_chunk_rows: 256       # frames per chunk in the bin<->band cross-attention (memory knob)
+  # frozen PupuM2D-Huge conditioning (directory with args.json and checkpoint/*/model.safetensors)
+  use_conditioning: true
+  pupum2d_checkpoint: pretrained/PupuM2D/pupum2dV2_25hz_huge  # relative to the repo root, see docs/stem_fission.md
+  pupum2d_branch: student   # context encoder
+  pupum2d_weights_dtype: bfloat16
+  pupum2d_device: null      # e.g. cuda:1 - run the 0.8B encoder on another GPU (frees ~1.7 GB)
+  cond_pool_channels: 128   # 8 bands x 128 = 1024 channels per state
+  adapter_hidden: 512
+  adapter_kernel: 3
+  # MIMO refinement: 3 passes, loss weights 1:2:3. Feedback projections and pass embeddings are
+  # zero-initialised, so the Stage 1 EMA checkpoint loads unchanged (--start_check_point).
+  num_passes: 3
+  pass_loss_weights: [1, 2, 3]
+  inference_passes: 3
+  mixture_consistency: true
+  # loss: waveform L1 + 5-scale multi-resolution complex STFT L1
+  multi_stft_resolution_loss_weight: 1.0
+  multi_stft_resolutions_window_sizes: [4096, 2048, 1024, 512, 256]
+  multi_stft_hop_size: 147
+  multi_stft_normalized: false
+  use_torch_checkpoint: true
+
+training:
+  batch_size: 2
+  gradient_accumulation_steps: 8
+  grad_clip: 1.0
+  instruments:
+  - vocals
+  - other
+  target_instrument: vocals
+  lr: 1.5e-04
+  optimizer: muon
+  scheduler: cosine_scheduler
+  num_warmup_steps: 0
+  num_epochs: 30
+  num_steps: 2048
+  patience: 2
+  reduce_factor: 0.95
+  q: 0.95
+  coarse_loss_clip: true
+  ema_momentum: 0.999
+  other_fix: false
+  use_amp: true
+  amp_dtype: bfloat16
+
+optimizer:
+  muon_group:              # 2-D (and conv) weights
+    lr: 1.5e-04
+    momentum: 0.95
+    weight_decay: 0.0
+    use_adjusted_lr: false
+  adam_group:              # biases, norms, flat tables (positional biases, embeddings, adapter gates)
+    lr: 1.5e-04
+    betas: [0.9, 0.95]
+    weight_decay: 0.0
+
+augmentations:
+  enable: false            # Stage 1 trains on authentic mixtures
+
+inference:
+  batch_size: 1
+  num_overlap: 2

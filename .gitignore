@@ -74,3 +74,5 @@ Scripts/
 
 results/
 wandb/
+# Pre-trained encoder weights (e.g. PupuM2D for stem_fission)
+pretrained/
