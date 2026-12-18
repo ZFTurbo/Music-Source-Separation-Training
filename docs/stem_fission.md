@@ -158,8 +158,8 @@ On top of the usual MSST training dependencies, you need:
 - `safetensors`;
 - `librosa` and `torchaudio`.
 
-Muon is used through `utils/muon.py`, which needs `pytorch_optimizer<=3.9.0` (newer releases removed
-names it imports).
+Muon is used through `utils/muon.py`, which needs `pytorch_optimizer>=3.8.2,<3.10` (pinned in
+`requirements.txt` and the `optimizer-muon` extra; 3.10+ removed names it imports).
 
 Note: MSST pins `timm==0.9.2` for `segm_models`. Installing a newer timm for Stem Fission may affect those
 models.

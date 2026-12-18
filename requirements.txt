@@ -30,6 +30,7 @@ wandb
 accelerate
 huggingface-hub>=0.23.0
 prodigyopt>=1.1.2
+pytorch_optimizer>=3.8.2,<3.10
 torch_log_wmse>=0.3.1
 torch_l1_snr>=0.1.2
 loralib
