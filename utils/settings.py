@@ -25,7 +25,8 @@ INTERNAL_LOSS_MODELS = (
         'dbs_bs_roformer',
         'dbs_mel_roformer',
         'sc_former',
-        'scnet_roformer',)  # deprecated alias of sc_former
+        'scnet_roformer',  # deprecated alias of sc_former
+        'stem_fission',)
 
 
 def get_amp_dtype(config) -> torch.dtype:
@@ -385,6 +386,9 @@ def get_model_from_config(model_type: str, config_path: str) -> Tuple[nn.Module,
     elif model_type == 'mel_band_conformer':
         from models.bs_roformer import MelBandConformer
         model = MelBandConformer(**dict(config.model))
+    elif model_type == 'stem_fission':
+        from models.stem_fission import StemFission
+        model = StemFission(**dict(config.model))
     elif model_type == 'mel_band_roformer_experimental':
         from models.bs_roformer.mel_band_roformer_experimental import MelBandRoformer
         model = MelBandRoformer(**dict(config.model))

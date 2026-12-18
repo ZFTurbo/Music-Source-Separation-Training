@@ -120,6 +120,16 @@ scnet_unofficial = [
   "mamba-ssm ; platform_system == 'Linux' and platform_machine == 'x86_64'"
 ]
 segm_models = ["segmentation-models-pytorch", "timm"]
+stem_fission = [
+  "beartype",
+  "einops",
+  "librosa",
+  "packaging",
+  "rotary-embedding-torch",
+  "safetensors",
+  "timm>=1.0",
+  "torchaudio"
+]
 swin_upernet = ["transformers"]
 torchseg = ["torchseg", "timm"]
 

@@ -68,6 +68,7 @@ fails to install.
 | `scnet_tran` | `scnet_tran` |  |
 | `scnet_unofficial` | `scnet_unofficial` | Does not require `mamba-ssm`. |
 | `segm_models` | `segm_models` | Pretrained encoder weights are used only for a new training run, not inference or checkpoint resume. |
+| `stem_fission` | `stem_fission` | Needs a local PupuM2D checkpoint for training and inference, see [Stem Fission](stem_fission.md). Requires `timm>=1.0`. |
 | `swin_upernet` | `swin_upernet` | Inference construction is offline and does not download Hugging Face weights. |
 | `torchseg` | `torchseg` | Pretrained encoder weights are used only for a new training run. |
 
