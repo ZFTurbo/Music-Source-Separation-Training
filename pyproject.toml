@@ -111,6 +111,16 @@ mel_band_roformer_experimental = [
   "rotary-embedding-torch"
 ]
 moises_light = ["moises-light"]
+sc_former_fission = [
+  "beartype",
+  "einops",
+  "librosa",
+  "packaging",
+  "rotary-embedding-torch",
+  "safetensors",
+  "timm>=1.0",
+  "torchaudio"
+]
 scnet = []
 scnet_masked = []
 scnet_tran = ["einops", "rotary-embedding-torch", "packaging"]

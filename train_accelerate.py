@@ -26,7 +26,7 @@ from accelerate import Accelerator
 from utils.dataset import MSSDataset
 from utils.model_utils import demix, prefer_target_instrument, load_not_compatible_weights
 from utils.metrics import sdr
-from utils.settings import manual_seed, get_model_from_config
+from utils.settings import INTERNAL_LOSS_MODELS, manual_seed, get_model_from_config
 from utils.losses import masked_loss
 import warnings
 
@@ -282,8 +282,7 @@ def train_model(args):
             y = batch
             x = mixes
 
-            if args.model_type in ['mel_band_roformer', 'bs_roformer', 'bs_mamba2', 'mel_band_conformer', 'bs_conformer', 'sub_roformer',
-                                   'dbs_bsrnn', 'dbs_bs_roformer', 'dbs_mel_roformer', 'sc_former', 'scnet_roformer']:
+            if args.model_type in INTERNAL_LOSS_MODELS:
                 # loss is computed in forward pass
                 loss = model(x, y)
             else:
