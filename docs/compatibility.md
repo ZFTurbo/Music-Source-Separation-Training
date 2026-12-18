@@ -63,6 +63,7 @@ fails to install.
 | `mel_band_roformer` | `mel_band_roformer` | Includes optional PoPE support. |
 | `mel_band_roformer_experimental` | `mel_band_roformer_experimental` |  |
 | `moises_light` | `moises_light` |  |
+| `sc_former_fission` | `sc_former_fission` | SC-Former with Stem Fission-style PupuM2D conditioning. Needs a local PupuM2D checkpoint, see [SC-Former Fission](sc_former_fission.md). Requires `timm>=1.0`. |
 | `scnet` | none | Base dependencies are sufficient. |
 | `scnet_masked` | none | Base dependencies are sufficient. |
 | `scnet_tran` | `scnet_tran` |  |

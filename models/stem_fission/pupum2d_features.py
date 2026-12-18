@@ -178,11 +178,12 @@ class PupuM2DFeatureExtractor(nn.Module):
 
 
 def align_to_frames(feats: torch.Tensor, t0: float, frame_rate_in: float, n_frames: int,
-                    frame_rate_out: float) -> torch.Tensor:
+                    frame_rate_out: float, t_out0: float = 0.0) -> torch.Tensor:
     """Linear interpolation (B, L, T_in, C) -> (B, L, n_frames, C) using true frame times.
-    Output frame j is at j / frame_rate_out seconds (torch.stft center=True)."""
+    Output frame j is at t_out0 + j / frame_rate_out seconds (t_out0 = 0 for torch.stft center=True)."""
     t_in = feats.shape[2]
-    pos = (torch.arange(n_frames, device=feats.device, dtype=torch.float32) / frame_rate_out - t0) * frame_rate_in
+    t_out = torch.arange(n_frames, device=feats.device, dtype=torch.float32) / frame_rate_out + t_out0
+    pos = (t_out - t0) * frame_rate_in
     pos = pos.clamp(0, t_in - 1)
     i0 = pos.floor().long()
     i1 = (i0 + 1).clamp(max=t_in - 1)

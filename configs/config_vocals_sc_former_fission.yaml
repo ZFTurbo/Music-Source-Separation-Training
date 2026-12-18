@@ -1,0 +1,74 @@
+# SC-Former Fission: SC-Former conditioned on frozen PupuM2D-Huge embeddings (Stem Fission-style
+# gated adapters, arXiv:2612.27694). Not from the paper; see docs/sc_former_fission.md.
+# The SC-Former part matches config_musdb18_sc_former.yaml, so a trained sc_former vocals checkpoint
+# can be fine-tuned with --start_check_point: the adapters start at zero and the output is unchanged.
+
+audio:
+  chunk_size: 352800        # 8 s at 44.1 kHz -> 348 STFT frames at hop 1024
+  num_channels: 2
+  sample_rate: 44100
+  min_mean_abs: 0.001
+
+model:
+  sources: ['vocals']
+  audio_channels: 2
+  sample_rate: 44100
+  dims: [16, 32, 64, 128]
+  nfft: 4096
+  hop_size: 1024
+  band_SR: [0.1975, 0.0508, 0.26545, 0.48625]
+  band_stride: [1, 2, 4, 8]
+  band_kernel: [3, 2, 4, 8]
+  conv_depths: [3, 3, 3, 3]
+  conv_expansion: 4
+  conv_kernel: 3
+  num_dplayer: 6            # must stay even: odd layers run on the RFFT over time
+  heads: 8
+  dim_head: 64
+  ff_mult: 4
+  use_torch_checkpoint: true  # separation net, SD encoder and decoders; peak at batch 2: 4.3 GiB (1 pass), 7.9 GiB (3 passes)
+  # frozen PupuM2D-Huge conditioning (directory with args.json and checkpoint/*/model.safetensors)
+  use_conditioning: true
+  pupum2d_checkpoint: pretrained/PupuM2D/pupum2dV2_25hz_huge  # relative to the repo root, see docs/stem_fission.md
+  pupum2d_branch: student
+  pupum2d_weights_dtype: bfloat16
+  pupum2d_device: null      # e.g. cuda:1 - run the encoder on another GPU
+  cond_pool_channels: 128   # 8 bands x 128 = 1024 channels per state
+  adapter_hidden: 256       # 7 adapters (num_dplayer + 1), ~0.33M parameters each
+  adapter_kernel: 3
+  # MIMO refinement (Stem Fission Stage 2): set num_passes: 3 and pass_loss_weights: [1, 2, 3]
+  num_passes: 1
+  # loss: waveform L1 + multi-resolution complex STFT L1 (as sc_former)
+  multi_stft_resolution_loss_weight: 1.0
+  multi_stft_resolutions_window_sizes: [4096, 2048, 1024, 512, 256]
+  multi_stft_hop_size: 147
+  multi_stft_normalized: false
+  multi_stft_n_fft: 2048
+
+training:
+  batch_size: 2
+  gradient_accumulation_steps: 1
+  grad_clip: 0
+  instruments:
+  - vocals
+  - other
+  target_instrument: vocals
+  lr: 1.0e-04
+  optimizer: adamw
+  num_epochs: 1000
+  num_steps: 1000
+  patience: 3
+  reduce_factor: 0.95
+  q: 0.95
+  coarse_loss_clip: true
+  ema_momentum: 0.999
+  other_fix: false
+  use_amp: true
+  amp_dtype: bfloat16
+
+augmentations:
+  enable: false
+
+inference:
+  batch_size: 2
+  num_overlap: 2
