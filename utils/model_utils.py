@@ -642,6 +642,18 @@ def strip_compile_prefix(state_dict: dict) -> dict:
     return {k.replace('_orig_mod.', ''): v for k, v in state_dict.items()}
 
 
+def unwrap_release_checkpoint(checkpoint: dict) -> dict:
+    """
+    Return the state dict of a DeFormer release checkpoint, or `checkpoint` unchanged.
+
+    DeFormer releases (https://huggingface.co/facebook/DeFormer) are saved as
+    {"format_version": 1, "config": {...}, "model": state_dict}.
+    """
+    if isinstance(checkpoint, dict) and 'format_version' in checkpoint and isinstance(checkpoint.get('model'), dict):
+        return checkpoint['model']
+    return checkpoint
+
+
 def load_not_compatible_weights(model: torch.nn.Module, old_model: dict, verbose: bool = False) -> None:
     """
     Load a possibly incompatible state dict into `model` with best-effort matching.
@@ -673,6 +685,7 @@ def load_not_compatible_weights(model: torch.nn.Module, old_model: dict, verbose
     if 'model_state_dict' in old_model:
         # Fix for full_check_point
         old_model = old_model['model_state_dict']
+    old_model = unwrap_release_checkpoint(old_model)
     old_model = strip_compile_prefix(old_model)
 
     missing, skipped, resized = [], [], []
@@ -883,6 +896,7 @@ def load_start_checkpoint(args: argparse.Namespace,
             if 'model_state_dict' in old_model:
                 # Fix for full_check_point
                 old_model = old_model['model_state_dict']
+            old_model = unwrap_release_checkpoint(old_model)
         model.load_state_dict(strip_compile_prefix(old_model))
 
     if args.lora_checkpoint_loralib and type_ != 'train':

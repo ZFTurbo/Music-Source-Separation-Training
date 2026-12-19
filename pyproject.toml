@@ -3,8 +3,8 @@ name = "music-source-separation-training"
 description = "Training and inference code for music source separation experiments."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
-license-files = ["LICENSE"]
+license = "MIT AND CC-BY-NC-4.0"  # CC-BY-NC-4.0: third-party models/deformer only
+license-files = ["LICENSE", "models/deformer/LICENSE"]
 authors = [{ name = "Roman Solovyev (ZFTurbo)" }]
 keywords = []
 classifiers = []

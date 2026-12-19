@@ -1,0 +1,62 @@
+# DeFormer-S (46.0M parameters, two levels)
+# Model code: models/deformer (CC-BY-NC 4.0, see models/deformer/NOTICE.md); docs: docs/deformer.md.
+# Released weights (CC-BY-NC 4.0): https://huggingface.co/facebook/DeFormer -> deformer_s.pt
+# The release checkpoint loads directly with --start_check_point.
+
+audio:
+  chunk_size: 176400        # must equal model.segment_samples: the model only accepts 4 s windows
+  num_channels: 2
+  sample_rate: 44100
+  min_mean_abs: 0.000
+
+model:
+  # the 12 output slots, in the order of the released weights
+  sources: [drums, bass, vocals, piano, ac_guitar, e_guitar, wind, pitched_perc, keys, sitar, sfx, strings]
+  sample_rate: 44100
+  audio_channels: 2
+  segment_samples: 176400   # part of the architecture (fixes the latent grid of the attention)
+  dims: [4, 256, 512]
+  nfft: 4096
+  hop_size: 1024
+  band_ratios: [0.175, 0.392, 0.433]
+  band_strides: [1, 4, 16]
+  band_kernels: [3, 4, 16]
+  band_depths: [3, 2, 1]
+  band_compress: [4, 4, 4]
+  conv_kernel: 3
+  slot_width: 512
+  n_demix_layers: 6
+  mlp_ratio: 4.0
+  # activation checkpointing (training memory only, does not change the weights)
+  n_checkpointed: 6
+  checkpoint_fusion: true
+  # inference memory (MSST, models/deformer/lowmem.py): run the De-Mix sequences and the slots in chunks;
+  # same output, DeFormer-S peak for one 4 s window: ~4.4 GiB instead of >16 GiB
+  slots_per_decode: 1
+  attention_chunk_rows: 32
+
+training:
+  batch_size: 1
+  gradient_accumulation_steps: 8
+  grad_clip: 1.0
+  instruments: [drums, bass, vocals, piano, ac_guitar, e_guitar, wind, pitched_perc, keys, sitar, sfx, strings]
+  target_instrument: null
+  lr: 3.0e-04               # upstream pretraining: AdamW-style, betas (0.9, 0.99), 2000 warmup steps
+  optimizer: adamw
+  patience: 3
+  reduce_factor: 0.95
+  num_epochs: 1000
+  num_steps: 1000
+  q: 0.95
+  coarse_loss_clip: true
+  ema_momentum: 0.999
+  other_fix: false
+  use_amp: true
+  amp_dtype: bfloat16       # the model runs its body in bf16 autocast on CUDA anyway
+
+augmentations:
+  enable: false
+
+inference:
+  batch_size: 1             # larger batches are not faster for this model
+  num_overlap: 2            # 50 % overlap, as the upstream Separator default
