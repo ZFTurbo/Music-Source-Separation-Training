@@ -33,6 +33,7 @@ Available models for training:
 * DeFormer, 12 stems [[Paper](https://arxiv.org/abs/2612.27220), [Repository](https://github.com/facebookresearch/DeFormer), [Weights](https://huggingface.co/facebook/DeFormer), [Docs](docs/deformer.md)] Key: `deformer`. **Non-commercial:** its code in `models/deformer` and the weights are CC-BY-NC 4.0.
 * Stem Fission (unofficial re-implementation) [[Paper](https://arxiv.org/abs/2612.27694), [PupuM2D encoder weights](https://huggingface.co/spellbrush/PupuM2D), [Docs](docs/stem_fission.md)] Key: `stem_fission`.
 * SC-Former Fission (SC-Former with Stem Fission-style PupuM2D conditioning, not from the paper) [[Docs](docs/sc_former_fission.md)] Key: `sc_former_fission`.
+* DR-RoFormer (Dual-Rate RoFormer, vocals) [[Paper](https://doi.org/10.5281/zenodo.24891525), [Repository](https://github.com/orenegaillard/DR-RoFormer), [Docs](docs/dr_roformer.md)] Key: `dr_roformer`.
 
 
 1. **Note 1**: For `segm_models` there are many different encoders is possible. [Look here](https://github.com/qubvel/segmentation_models.pytorch#encoders-).

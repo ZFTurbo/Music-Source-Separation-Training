@@ -57,6 +57,7 @@ fails to install.
 | `bs_roformer_experimental` | `bs_roformer_experimental` |  |
 | `conformer` | `conformer` |  |
 | `deformer` | none | Base dependencies are sufficient. The model code in `models/deformer` and the released weights are CC-BY-NC 4.0 (non-commercial), see [DeFormer](deformer.md). |
+| `dr_roformer` | none | Base dependencies are sufficient. fp16 and bf16 AMP both work; `--half` is not supported (ignored with a warning). See [DR-RoFormer](dr_roformer.md). |
 | `experimental_mdx23c_stht` | none | Base dependencies are sufficient. |
 | `htdemucs` | `htdemucs` |  |
 | `mdx23c` | none | Base dependencies are sufficient. |
