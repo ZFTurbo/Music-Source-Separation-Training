@@ -85,11 +85,11 @@ compiled with `torch.compile` for speed.
 | | bass | 12.93 | 13.48 |
 | | drums | 12.44 | 12.79 |
 | | other | 7.27 | 7.75 |
-| [MUSDB18 test](https://mvsep.com/quality_checker/leaderboard/musdb18/?sort=vocals&algo_name_filter=deformer) | vocals | 10.92 | — |
-| | instrum | 17.33 | — |
-| | bass | 9.19 | — |
-| | drums | 11.59 | — |
-| | other | 7.43 | — |
+| [MUSDB18 test](https://mvsep.com/quality_checker/leaderboard/musdb18/?sort=vocals&algo_name_filter=deformer) | vocals | 10.92 | 11.41 |
+| | instrum | 17.33 | 17.83 |
+| | bass | 9.19 | 9.48 |
+| | drums | 11.59 | 11.72 |
+| | other | 7.43 | 8.02 |
 | [Guitar](https://mvsep.com/quality_checker/leaderboard/guitar/?sort=guitar&algo_name_filter=deformer) | guitar | 6.74 | 7.11 |
 | | other | 13.71 | 14.08 |
 | [Piano](https://mvsep.com/quality_checker/leaderboard/piano/?sort=piano&algo_name_filter=deformer) | piano | 5.37 | 5.83 |
@@ -98,8 +98,6 @@ compiled with `torch.compile` for speed.
 | | other | 14.53 | 14.78 |
 | [Wind](https://mvsep.com/quality_checker/leaderboard/wind/?sort=wind&algo_name_filter=deformer) | wind | 6.32 | 6.69 |
 | | other | 15.69 | 16.06 |
-
-"—": not evaluated yet.
 
 **How the stems were built:**
 
