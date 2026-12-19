@@ -56,6 +56,7 @@ fails to install.
 | `bs_roformer` | `bs_roformer` | Includes optional PoPE support. |
 | `bs_roformer_experimental` | `bs_roformer_experimental` |  |
 | `conformer` | `conformer` |  |
+| `deformer` | none | Base dependencies are sufficient. The model code in `models/deformer` and the released weights are CC-BY-NC 4.0 (non-commercial), see [DeFormer](deformer.md). |
 | `experimental_mdx23c_stht` | none | Base dependencies are sufficient. |
 | `htdemucs` | `htdemucs` |  |
 | `mdx23c` | none | Base dependencies are sufficient. |
