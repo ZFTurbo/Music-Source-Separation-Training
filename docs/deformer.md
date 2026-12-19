@@ -72,6 +72,41 @@ from huggingface_hub import hf_hub_download
 hf_hub_download("facebook/DeFormer", "deformer_s.pt", local_dir="pretrained/DeFormer")
 ```
 
+## MVSEP leaderboard results
+
+SDR in dB on the [MVSEP quality checker](https://mvsep.com/quality_checker/multisong_leaderboard). The stems were
+separated with MSST, using the released weights and the shipped configs (`num_overlap: 2`). The model blocks were
+compiled with `torch.compile` for speed.
+
+| Leaderboard | Stem | DeFormer-S | DeFormer-M |
+|---|---|---:|---:|
+| [Multisong](https://mvsep.com/quality_checker/multisong_leaderboard?algo_name_filter=deformer) | vocals | 9.67 | 10.25 |
+| | instrum | 15.98 | 16.55 |
+| | bass | 12.93 | 13.48 |
+| | drums | 12.44 | 12.79 |
+| | other | 7.27 | 7.75 |
+| [MUSDB18 test](https://mvsep.com/quality_checker/leaderboard/musdb18/?sort=vocals&algo_name_filter=deformer) | vocals | 10.92 | — |
+| | instrum | 17.33 | — |
+| | bass | 9.19 | — |
+| | drums | 11.59 | — |
+| | other | 7.43 | — |
+| [Guitar](https://mvsep.com/quality_checker/leaderboard/guitar/?sort=guitar&algo_name_filter=deformer) | guitar | 6.74 | 7.11 |
+| | other | 13.71 | 14.08 |
+| [Piano](https://mvsep.com/quality_checker/leaderboard/piano/?sort=piano&algo_name_filter=deformer) | piano | 5.37 | 5.83 |
+| | other | 17.65 | 18.11 |
+| [Strings](https://mvsep.com/quality_checker/leaderboard/strings/?sort=strings&algo_name_filter=deformer) | strings | 3.57 | 3.83 |
+| | other | 14.53 | 14.78 |
+| [Wind](https://mvsep.com/quality_checker/leaderboard/wind/?sort=wind&algo_name_filter=deformer) | wind | 6.32 | 6.69 |
+| | other | 15.69 | 16.06 |
+
+"—": not evaluated yet.
+
+**How the stems were built:**
+
+- `guitar` is `ac_guitar + e_guitar`. The other target stems are the model outputs.
+- `instrum` is the mixture minus `vocals`.
+- `other` is the mixture minus the target stems of that leaderboard.
+
 ## Inference
 
 ```bash
