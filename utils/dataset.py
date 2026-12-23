@@ -1078,7 +1078,7 @@ class MSSDataset(torch.utils.data.Dataset):
         source_shape = source.shape
         applied_augs = []
         if 'all' in self.config['augmentations']:
-            augs = self.config['augmentations']['all']
+            augs = dict(self.config['augmentations']['all'])
         else:
             augs = dict()
 
