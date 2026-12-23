@@ -10,6 +10,7 @@ import torch
 import torch.nn as nn
 from ml_collections import ConfigDict
 from torch.optim import Adam, AdamW, SGD, RAdam, RMSprop
+from torch.optim.swa_utils import AveragedModel
 from tqdm.auto import tqdm
 from typing import Dict, List, Tuple, Any, Union, Optional
 import torch.distributed as dist
@@ -1061,6 +1062,7 @@ def save_weights(
     - In Distributed Data Parallel (DDP), only rank 0 writes the file to avoid conflicts.
     - If `train_lora` is True, saves only LoRA adapter weights (`lora_state_dict`); otherwise saves the full model.
     - Uses `model.module.state_dict()` when the model is wrapped by DDP/DataParallel.
+    - For an EMA `AveragedModel`, saves the weights of the model that it wraps.
     - Stores `epoch` and `best_metric` alongside optimizer/scheduler states.
 
     Args:
@@ -1089,6 +1091,11 @@ def save_weights(
         "all_losses": all_losses
     }
 
+    # An EMA copy holds the plain model in .module, without DDP/DataParallel wrapper
+    is_ema = isinstance(model, AveragedModel)
+    if is_ema:
+        model = model.module
+
     # Save model weights
     if args.train_lora_peft:
         model.save_pretrained(store_path + '_lora_')
@@ -1096,7 +1103,9 @@ def save_weights(
         import loralib as lora
         checkpoint["model_state_dict"] = lora.lora_state_dict(model)
     else:
-        if dist.is_initialized():
+        if is_ema:
+            checkpoint["model_state_dict"] = model.state_dict()
+        elif dist.is_initialized():
             # In DDP, use .module
             checkpoint["model_state_dict"] = model.module.state_dict()
         else:
