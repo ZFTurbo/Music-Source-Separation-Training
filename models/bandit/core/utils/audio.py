@@ -9,7 +9,6 @@ from torch import nn
 from torch.nn import functional as F
 
 
-@torch.jit.script
 def merge(
         combined: torch.Tensor,
         original_batch_size: int,
@@ -29,7 +28,6 @@ def merge(
     return combined
 
 
-@torch.jit.script
 def unfold(
         padded_audio: torch.Tensor,
         original_batch_size: int,
@@ -63,7 +61,6 @@ def unfold(
     return unfolded_input
 
 
-@torch.jit.script
 # @torch.compile
 def merge_chunks_all(
         combined: torch.Tensor,
