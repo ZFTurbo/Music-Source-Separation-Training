@@ -1,4 +1,5 @@
 import argparse
+from collections import deque
 from functools import lru_cache
 from typing import Any, Optional, Callable, Union
 
@@ -113,7 +114,8 @@ def masked_loss(
     y_: torch.Tensor,
     y: torch.Tensor,
     q: float,
-    coarse: bool = True
+    coarse: bool = True,
+    history: Optional[deque] = None
 ) -> torch.Tensor:
     """
     Robust, quantile-masked MSE (“trimmed” MSE).
@@ -129,6 +131,9 @@ def masked_loss(
         q (float): Quantile in (0, 1] used to keep low-error elements.
         coarse (bool, optional): If True, average over last two dims before masking.
             Defaults to True.
+        history (deque, optional): Losses of the previous batches, each (stems, batch), updated in place.
+            The quantile is taken over them together with the current batch, so a small batch does not lose
+            a fixed share of its samples (batch 2 without history: always 1 of 2). None: current batch only.
 
     Returns:
         torch.Tensor: Scalar loss tensor.
@@ -138,7 +143,15 @@ def masked_loss(
     if coarse:
         loss = loss.mean(dim=(-1, -2))
     loss = loss.reshape(loss.shape[0], -1)
-    quantile = torch.quantile(loss.detach(), q, interpolation='linear', dim=1, keepdim=True)
+    pool = loss.detach()
+    if history is not None:
+        current = pool
+        if history and (history[0].shape[0] != current.shape[0] or history[0].device != current.device):
+            history.clear()  # other set of stems: the rows would not match
+        pool = torch.cat([*history, current], dim=1)
+        if torch.isfinite(current).all():  # one nan would spoil the quantile of all the next batches
+            history.append(current)
+    quantile = torch.quantile(pool, q, interpolation='linear', dim=1, keepdim=True)
     mask = loss < quantile
     return (loss * mask).mean()
 
@@ -362,11 +375,20 @@ def choice_loss(
     loss_fns = []
 
     if 'masked_loss' in args.loss:
+        # Quantile over the last `q_history` batches of this process, current one included (1: current batch only)
+        q_history = int(config['training'].get('q_history', 1))
+        if q_history < 1:
+            raise ValueError(f'training.q_history must be >= 1, got {q_history}')
+        if q_history > 1 and not config['training']['coarse_loss_clip']:
+            raise ValueError('training.q_history > 1 requires training.coarse_loss_clip: true '
+                             '(otherwise every audio sample would be stored)')
+        history = deque(maxlen=q_history - 1) if q_history > 1 else None
         loss_fns.append(
             lambda y_pred, y_true, x=None:
             masked_loss(y_pred, y_true,
                         q=config['training']['q'],
-                        coarse=config['training']['coarse_loss_clip'])
+                        coarse=config['training']['coarse_loss_clip'],
+                        history=history)
             * args.masked_loss_coef
         )
 

@@ -138,6 +138,7 @@ training:
   num_steps: 1000
   q: 0.95
   coarse_loss_clip: true
+  q_history: 1 # optional: masked_loss takes the q-quantile over the last N batches of each GPU (default 1: current batch only). With small batches use e.g. 100: batch 2 with N = 1 always drops 1 of 2 samples. Needs coarse_loss_clip: true; train.py / train_ddp.py only
   ema_momentum: 0.999
   optimizer: adam
   other_fix: false # it's needed for checking on multisong dataset if other is actually instrumental
