@@ -27,7 +27,8 @@ INTERNAL_LOSS_MODELS = (
         'sc_former',
         'scnet_roformer',  # deprecated alias of sc_former
         'stem_fission',
-        'sc_former_fission',)
+        'sc_former_fission',
+        'dr_roformer',)
 
 
 def get_amp_dtype(config) -> torch.dtype:
@@ -393,6 +394,9 @@ def get_model_from_config(model_type: str, config_path: str) -> Tuple[nn.Module,
     elif model_type == 'sc_former_fission':
         from models.sc_former_fission import SCFormerFission
         model = SCFormerFission(**dict(config.model))
+    elif model_type == 'dr_roformer':
+        from models.dr_roformer import DRRoFormer
+        model = DRRoFormer(**dict(config.model))
     elif model_type == 'deformer':
         # models/deformer is third-party code under CC-BY-NC 4.0, see models/deformer/NOTICE.md
         from models.deformer.lowmem import build_deformer
