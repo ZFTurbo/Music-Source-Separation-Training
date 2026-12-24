@@ -846,7 +846,7 @@ class MSSDataset(torch.utils.data.Dataset):
             if type(self.data_path) != list:
                 data_path = [self.data_path]
 
-            metadata = dict()
+            metadata = {instr: [] for instr in self.instruments}
             for i in range(len(self.data_path)):
                 if self.verbose and should_print:
                     print('Reading tracks from: {}'.format(self.data_path[i]))
@@ -859,9 +859,9 @@ class MSSDataset(torch.utils.data.Dataset):
                         print('Tracks found for {}: {}'.format(instr, len(part)))
                 for instr in self.instruments:
                     part = df[df['instrum'] == instr].copy()
-                    metadata[instr] = []
                     track_paths = list(part['path'].values)
-                    track_paths, metadata[instr] = self.read_from_metadata_cache(track_paths, instr)
+                    track_paths, cached = self.read_from_metadata_cache(track_paths, instr)
+                    metadata[instr].extend(cached)
 
                     pbar = tqdm(track_paths) if should_print else track_paths
                     for path in pbar:
