@@ -257,7 +257,7 @@ def AuraSTFT_metric(
     reference = torch.from_numpy(reference).unsqueeze(0).to(device)
     estimate = torch.from_numpy(estimate).unsqueeze(0).to(device)
 
-    res = 100 / (1. + 10 * stft_loss(reference, estimate))
+    res = 100 / (1. + 10 * stft_loss(estimate, reference))
     return float(res.cpu().numpy())
 
 
@@ -308,7 +308,7 @@ def AuraMRSTFT_metric(
     reference = torch.from_numpy(reference).unsqueeze(0).float().to(device)
     estimate = torch.from_numpy(estimate).unsqueeze(0).float().to(device)
 
-    res = 100 / (1. + 10 * mrstft_loss(reference, estimate))
+    res = 100 / (1. + 10 * mrstft_loss(estimate, reference))
     return float(res.cpu().numpy())
 
 
