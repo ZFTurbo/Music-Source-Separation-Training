@@ -176,7 +176,7 @@ def demix(
     device: torch.device,
     model_type: str,
     pbar: bool = False
-) -> Union[Dict[str, np.ndarray], np.ndarray]:
+) -> Dict[str, np.ndarray]:
     """
     Perform audio source separation with a given model.
 
@@ -196,11 +196,8 @@ def demix(
             processing. Defaults to False.
 
     Returns:
-        Union[Dict[str, np.ndarray], np.ndarray]:
-            - Dictionary mapping instrument names to separated waveforms if
-              multiple instruments are predicted.
-            - NumPy array of separated audio if only a single instrument is
-              present (Demucs mode).
+        Dict[str, np.ndarray]: Dictionary mapping instrument names to
+        separated waveforms.
     """
 
     should_print = not dist.is_initialized() or dist.get_rank() == 0
@@ -329,12 +326,7 @@ def demix(
     else:
         instruments = prefer_target_instrument(config)
 
-    ret_data = {k: v for k, v in zip(instruments, estimated_sources)}
-
-    if mode == "demucs" and num_instruments <= 1:
-        return estimated_sources
-    else:
-        return ret_data
+    return {k: v for k, v in zip(instruments, estimated_sources)}
 
 
 def initialize_model_and_device(model: torch.nn.Module, device_ids: List[int]) ->\
