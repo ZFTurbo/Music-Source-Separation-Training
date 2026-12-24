@@ -125,7 +125,7 @@ def bigshifts_wrapper(
     model_type: str,
     pbar: bool = False,
     bigshifts: int = 1
-) -> Union[Dict[str, np.ndarray], np.ndarray]:
+) -> Dict[str, np.ndarray]:
     """BigShifts wrapper for inference-time demixing."""
 
     should_print = not dist.is_initialized() or dist.get_rank() == 0
@@ -149,24 +149,12 @@ def bigshifts_wrapper(
         shifted_mix = np.concatenate((mix[:, -shift:], mix[:, :-shift]), axis=-1)
         sources = demix(config, model, shifted_mix, device, model_type, pbar)
 
-        if isinstance(sources, dict):
-            unshifted = {
-                k: np.concatenate((v[..., shift:], v[..., :shift]), axis=-1)
-                for k, v in sources.items()
-            }
-            results.append(unshifted)
-        elif isinstance(sources, np.ndarray):
-            unshifted = np.concatenate((sources[..., shift:], sources[..., :shift]), axis=-1)
-            results.append(unshifted)
-        else:
-            raise ValueError("Unsupported return type from demix")
+        results.append({
+            k: np.concatenate((v[..., shift:], v[..., :shift]), axis=-1)
+            for k, v in sources.items()
+        })
 
-    if isinstance(results[0], dict):
-        avg_result = {}
-        for k in results[0]:
-            avg_result[k] = np.mean([r[k] for r in results], axis=0)
-        return avg_result
-    return np.mean(results, axis=0)
+    return {k: np.mean([r[k] for r in results], axis=0) for k in results[0]}
 
 
 def demix(
@@ -320,7 +308,7 @@ def demix(
             # nan_to_num on accumulation device (GPU) is much faster than numpy on CPU (~0.1 sec for a 1 min track)
             estimated_sources = estimated_sources.nan_to_num_(nan=0.0).cpu().numpy()
 
-    # Return the result as a dictionary or a single array
+    # Return the result as a dictionary
     if mode == "demucs":
         instruments = config.training.instruments
     else:
@@ -499,12 +487,12 @@ def apply_tta(
     config,
     model: torch.nn.Module,
     mix: torch.Tensor,
-    waveforms_orig: Union[dict[str, np.ndarray], np.ndarray],
+    waveforms_orig: Dict[str, np.ndarray],
     device: torch.device,
     model_type: str,
     bigshifts: int = 1,
     pbar: bool = False
-) -> Union[dict[str, np.ndarray], np.ndarray]:
+) -> Dict[str, np.ndarray]:
     """
     Enhance source separation results using Test-Time Augmentation (TTA).
 
