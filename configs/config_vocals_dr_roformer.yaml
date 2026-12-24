@@ -1,0 +1,91 @@
+# DR-RoFormer M (88.39M parameters), vocals. Matches the released v0.1 weights:
+# https://github.com/orenegaillard/DR-RoFormer/releases/tag/v0.1 (see docs/dr_roformer.md).
+# The model predicts vocals; the instrumental is mixture - vocals.
+# Training block: fine-tuning from the v0.1 weights with --start_check_point (lr 1e-4 to 3e-5 worked for us);
+# from scratch we used lr 3e-4 with warmup + cosine, see config_vocals_dr_roformer_s.yaml.
+
+audio:
+  chunk_size: 352800        # 8 s at 44.1 kHz
+  num_channels: 2
+  sample_rate: 44100
+  min_mean_abs: 0.001
+
+model:
+  fine_dim: 256
+  fine_heads: 4
+  body_dim: 512
+  body_depth: 13
+  body_heads: 8
+  sfc_dim: 64
+  sfc_heads: 4
+  stereo: true
+  num_stems: 1
+  return_instrumental: false
+  sample_rate: 44100
+  stft_n_fft: 2048
+  stft_hop_length: 441
+  stft_win_length: 2048
+  input_norm: std
+  num_bands: 60
+  tokenizer: sfc
+  sfc_chunk_frames: 64
+  sfc_attn: auto
+  dim_head: 64
+  patch: 4
+  fusion: geglu
+  fine_conv_kernel: 7
+  fine_time_attn: true
+  body_ffn_conv_kernel: 0
+  body_ffn: gelu               # BS-RoFormer's FFN (4x GELU, biases) instead of SwiGLU
+  body_attn_gates: true        # BS-RoFormer's per-head attention gates
+  time_pos: rope
+  qk_norm: false
+  attn_backend: auto           # auto | efficient | math | flash | cudnn | math_fp32
+  attn_dropout: 0.0
+  ff_dropout: 0.0
+  use_torch_checkpoint: true
+  multi_stft_resolution_loss_weight: 1.0
+  multi_stft_resolutions_window_sizes: [4096, 2048, 1024, 512, 256]
+  multi_stft_hop_size: 147
+  multi_stft_normalized: false
+
+training:
+  batch_size: 4
+  gradient_accumulation_steps: 8   # effective batch 32
+  grad_clip: 1.0
+  instruments:
+  - vocals
+  - other
+  target_instrument: vocals
+  lr: 5.0e-05
+  optimizer: adamw
+  num_epochs: 1000
+  num_steps: 1000
+  patience: 3
+  reduce_factor: 0.95
+  q: 0.95
+  coarse_loss_clip: true
+  ema_momentum: 0.999
+  other_fix: false
+  use_amp: true                  # fp16 (T4) and bf16 (amp_dtype: bfloat16) both work
+
+optimizer:
+  betas: [0.9, 0.95]
+  weight_decay: 0.0
+
+augmentations:
+  enable: true
+  loudness: true
+  loudness_min: 0.5
+  loudness_max: 1.5
+  mixup: true
+  mixup_probs: [0.2, 0.02]
+  mixup_loudness_min: 0.5
+  mixup_loudness_max: 1.5
+  all:
+    channel_shuffle: 0.5
+    random_polarity: 0.5
+
+inference:
+  batch_size: 2
+  num_overlap: 2

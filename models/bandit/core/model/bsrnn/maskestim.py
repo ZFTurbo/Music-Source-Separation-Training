@@ -29,12 +29,12 @@ class BaseNormMLP(nn.Module):
             hidden_activation_kwargs = {}
         self.hidden_activation_kwargs = hidden_activation_kwargs
         self.norm = nn.LayerNorm(emb_dim)
-        self.hidden = torch.jit.script(nn.Sequential(
+        self.hidden = nn.Sequential(
                 nn.Linear(in_features=emb_dim, out_features=mlp_dim),
                 activation.__dict__[hidden_activation](
                         **self.hidden_activation_kwargs
                 ),
-        ))
+        )
 
         self.bandwidth = bandwidth
         self.in_channel = in_channel
@@ -65,14 +65,12 @@ class NormMLP(BaseNormMLP):
                 complex_mask=complex_mask,
         )
 
-        self.output = torch.jit.script(
-                nn.Sequential(
-                        nn.Linear(
-                                in_features=mlp_dim,
-                                out_features=bandwidth * in_channel * self.reim * 2,
-                        ),
-                        nn.GLU(dim=-1),
-                )
+        self.output = nn.Sequential(
+                nn.Linear(
+                        in_features=mlp_dim,
+                        out_features=bandwidth * in_channel * self.reim * 2,
+                ),
+                nn.GLU(dim=-1),
         )
 
     def reshape_output(self, mb):
@@ -127,14 +125,12 @@ class MultAddNormMLP(NormMLP):
     def __init__(self, emb_dim: int, mlp_dim: int, bandwidth: int, in_channel: "int | None", hidden_activation: str = "Tanh", hidden_activation_kwargs=None, complex_mask: bool = True) -> None:
         super().__init__(emb_dim, mlp_dim, bandwidth, in_channel, hidden_activation, hidden_activation_kwargs, complex_mask)
 
-        self.output2 = torch.jit.script(
-                nn.Sequential(
-                        nn.Linear(
-                                in_features=mlp_dim,
-                                out_features=bandwidth * in_channel * self.reim * 2,
-                        ),
-                        nn.GLU(dim=-1),
-                )
+        self.output2 = nn.Sequential(
+                nn.Linear(
+                        in_features=mlp_dim,
+                        out_features=bandwidth * in_channel * self.reim * 2,
+                ),
+                nn.GLU(dim=-1),
         )
 
     def forward(self, qb):
