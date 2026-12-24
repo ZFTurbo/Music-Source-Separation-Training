@@ -760,45 +760,26 @@ def valid_multi_gpu(
         if pad_needed and num_tracks > 0:
             all_mixtures_path += all_mixtures_path[:pad_needed]
         padded_num_tracks = len(all_mixtures_path)
-        target_len = padded_num_tracks // world_size
         start, end = block_bounds(padded_num_tracks, world_size, rank)
         per_rank_data = all_mixtures_path[start:end]
 
-        local_metrics = {
-            metric: {instr: [] for instr in config.training.instruments}
-            for metric in args.metrics
-        }
-
         with torch.no_grad():
-            single_metrics = process_audio_files(
+            local_metrics = process_audio_files(
                 per_rank_data, model, args, config, device, verbose=verbose
             )
-            for instr in config.training.instruments:
-                for metric_name in args.metrics:
-                    local_metrics[metric_name][instr] = single_metrics[metric_name][instr]
 
+        gathered = [None] * world_size
+        dist.all_gather_object(gathered, local_metrics)
+
+        # Values are keyed by track path: padding duplicates collapse and
+        # tracks without a stem have no entry for it.
         all_metrics: Dict[str, Dict[str, List[float]]] = {m: {} for m in args.metrics}
         for metric in args.metrics:
             for instr in config.training.instruments:
-                all_metrics[metric][instr] = []
-                per_instr = local_metrics[metric][instr]
-                if isinstance(per_instr, dict):
-                    local_data = list(per_instr.values())
-                else:
-                    local_data = list(per_instr)
-
-                if len(local_data) == 0:
-                    local_tensor = torch.zeros(target_len, dtype=torch.float32, device=device)
-                else:
-                    if len(local_data) < target_len:
-                        local_data = local_data + [0.0] * (target_len - len(local_data))
-                    local_tensor = torch.tensor(local_data, dtype=torch.float32, device=device)
-
-                gathered_list = [torch.zeros_like(local_tensor) for _ in range(world_size)]
-                dist.all_gather(gathered_list, local_tensor)
-
-                cat_vals = torch.cat(gathered_list).tolist()[:num_tracks]
-                all_metrics[metric][instr] = cat_vals
+                merged_by_path: Dict[str, float] = {}
+                for rank_metrics in gathered:
+                    merged_by_path.update(rank_metrics[metric][instr])
+                all_metrics[metric][instr] = list(merged_by_path.values())
 
         if dist.get_rank() == 0:
             instruments = prefer_target_instrument(config)
