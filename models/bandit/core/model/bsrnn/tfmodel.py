@@ -297,13 +297,13 @@ class ConvolutionalTimeFreqModule(TimeFrequencyModellingModule):
             dropout: float = 0.0,
     ) -> None:
         super().__init__()
-        self.seqband = torch.jit.script(nn.Sequential(
+        self.seqband = nn.Sequential(
             *[ResidualConvolution(
                             emb_dim=emb_dim,
                             rnn_dim=rnn_dim,
                             bidirectional=bidirectional,
                             dropout=dropout,
-                    ) for _ in range(2 * n_modules) ]))
+                    ) for _ in range(2 * n_modules) ])
 
     def forward(self, z):
         # z = (batch, n_bands, n_time, emb_dim)
