@@ -31,7 +31,6 @@ model:
   # dropouts
   attn_dropout: 0.0
   ff_dropout: 0.0
-  conv_dropout: 0.0
 
   # STFT
   dim_freqs_in: 1025            # = n_fft//2 + 1
