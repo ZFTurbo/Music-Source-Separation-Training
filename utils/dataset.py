@@ -311,7 +311,10 @@ class MSSDataset(torch.utils.data.Dataset):
         else:  # type 4 or 6
             if self.do_chunks:
                 track_path, offset = self.chunks_metadata[np.random.randint(len(self.chunks_metadata))]
-                res = self._load_chunk_by_offset(track_path, offset)
+                if self.dataset_type == 6:
+                    res, mix = self._load_chunk_by_offset(track_path, offset, load_mix=True)
+                else:
+                    res = self._load_chunk_by_offset(track_path, offset)
             else:
                 if self.dataset_type == 6:
                     res, mix = self.load_aligned_data()
@@ -966,7 +969,7 @@ class MSSDataset(torch.utils.data.Dataset):
         return res
 
 
-    def _load_chunk_by_offset(self, track_path, offset):
+    def _load_chunk_by_offset(self, track_path, offset, load_mix=False):
         """Load specific chunk by track path and offset"""
         should_print = (not dist.is_initialized() or dist.get_rank() == 0)
         res = []
@@ -995,10 +998,27 @@ class MSSDataset(torch.utils.data.Dataset):
 
         res = np.stack(res, axis=0)
 
+        if load_mix:
+            mix = None
+            for extension in self.file_types:
+                path_to_mix_file = track_path + '/mixture.{}'.format(extension)
+                if os.path.isfile(path_to_mix_file):
+                    try:
+                        track_length = self.track_lengths_dict.get(track_path)
+                        mix = load_chunk(path_to_mix_file, track_length, self.chunk_size, offset=offset)
+                    except Exception as e:
+                        if should_print:
+                            print('Error loading mix: {} Path: {}'.format(e, path_to_mix_file))
+                    break
+            if mix is None:
+                mix = res.sum(0)
+
         if self.aug:
             for i, instr in enumerate(self.instruments):
                 res[i] = self.augm_data(res[i], instr)
 
+        if load_mix:
+            return torch.tensor(res, dtype=torch.float32), torch.tensor(mix, dtype=torch.float32)
         return torch.tensor(res, dtype=torch.float32)
 
 
