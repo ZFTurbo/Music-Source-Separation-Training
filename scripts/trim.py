@@ -35,10 +35,15 @@ def parse_args(dict_args: Union[Dict, None]) -> argparse.Namespace:
         args = parser.parse_args()
 
     if not args.output_directory:
-        original_dir = os.path.dirname(args.input_directory)
+        path = os.path.normpath(args.input_directory)
+        drive, tail = os.path.splitdrive(path)
+        # os.path.join drops the prefix for absolute paths, and '..' escapes it
+        if drive or tail.startswith(os.sep) or tail.split(os.sep)[0] == os.pardir:
+            path = os.path.splitdrive(os.path.abspath(path))[1].lstrip(os.sep)
+        original_dir = os.path.dirname(path)
         tests_dir = os.path.join("tests", original_dir)
         os.makedirs(tests_dir, exist_ok=True)
-        args.output_directory = os.path.join(tests_dir, os.path.basename(args.input_directory))
+        args.output_directory = os.path.join(tests_dir, os.path.basename(path))
 
     return args
 

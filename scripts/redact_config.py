@@ -97,10 +97,15 @@ def parse_args(dict_args: Union[Dict, None]) -> argparse.Namespace:
 
     # Determine the default path for the new configuration if not provided
     if not args.new_config:
-        original_dir = os.path.dirname(args.orig_config)
+        path = os.path.normpath(args.orig_config)
+        drive, tail = os.path.splitdrive(path)
+        # os.path.join drops the prefix for absolute paths, and '..' escapes it
+        if drive or tail.startswith(os.sep) or tail.split(os.sep)[0] == os.pardir:
+            path = os.path.splitdrive(os.path.abspath(path))[1].lstrip(os.sep)
+        original_dir = os.path.dirname(path)
         tests_dir = os.path.join("tests_cache", original_dir)
         os.makedirs(tests_dir, exist_ok=True)
-        args.new_config = os.path.join(tests_dir, os.path.basename(args.orig_config))
+        args.new_config = os.path.join(tests_dir, os.path.basename(path))
 
     return args
 
