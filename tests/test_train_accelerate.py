@@ -1,4 +1,9 @@
+import json
+import os
 from pathlib import Path
+import socket
+import subprocess
+import sys
 import zipfile
 
 import numpy as np
@@ -80,6 +85,12 @@ def save_with_cuda_tag(payload, dest: Path):
     raw.unlink()
 
 
+def free_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
 def run_inprocess(
     tmp_path, monkeypatch, accelerate_train, model, config, extra_args=()
 ):
@@ -146,3 +157,123 @@ def test_start_checkpoint_loads_raw_and_train_formats(
 
     for key, expected in source.state_dict().items():
         torch.testing.assert_close(target.state_dict()[key], expected)
+
+
+def test_multiprocess_scheduler_matches_single_process(
+    tmp_path, monkeypatch, accelerate_train
+):
+    train_accelerate, _ = accelerate_train
+    single_lrs = []
+    single_opts = []
+    orig_adam = train_accelerate.Adam
+
+    class TrackAdam(orig_adam):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            single_opts.append(self)
+
+    orig_valid = train_accelerate.valid
+
+    def track_valid(*args, **kwargs):
+        single_lrs.append(single_opts[0].param_groups[0]["lr"])
+        return orig_valid(*args, **kwargs)
+
+    monkeypatch.setattr(train_accelerate, "Adam", TrackAdam)
+    monkeypatch.setattr(train_accelerate, "demix", lambda c, m, mix, *a, **k: {"vocals": 0.5 * mix})
+    monkeypatch.setattr(train_accelerate, "valid", track_valid)
+
+    run_inprocess(
+        tmp_path / "single",
+        monkeypatch,
+        accelerate_train,
+        TinyNet(),
+        make_config(num_epochs=6, patience=2),
+    )
+    assert single_lrs == [1e-3, 1e-3, 1e-3, 1e-3, 5e-4, 5e-4]
+
+    multi_dir = tmp_path / "multi"
+    train_dir, valid_dir = make_dataset(multi_dir)
+    runner = multi_dir / "run_multi.py"
+    runner.write_text(
+        "import json, os, sys\n"
+        "from pathlib import Path\n"
+        "import torch.nn as nn\n"
+        "from ml_collections import ConfigDict\n"
+        "import train_accelerate as T\n"
+        "class Tiny(nn.Module):\n"
+        "    def __init__(self):\n"
+        "        super().__init__()\n"
+        "        self.conv = nn.Conv1d(2, 2, 1)\n"
+        "    def forward(self, x):\n"
+        "        return self.conv(x).unsqueeze(1)\n"
+        "cfg = ConfigDict({\n"
+        "    'audio': {'chunk_size': 64, 'num_channels': 2, 'sample_rate': 8000,\n"
+        "              'min_mean_abs': 0.0},\n"
+        "    'training': {\n"
+        "        'instruments': ['vocals'], 'target_instrument': 'vocals', 'other_fix': False,\n"
+        "        'batch_size': 1, 'num_epochs': 6, 'num_steps': 1, 'lr': 1e-3,\n"
+        "        'optimizer': 'adam', 'patience': 2, 'reduce_factor': 0.5, 'q': 0.95,\n"
+        "        'coarse_loss_clip': False, 'grad_clip': 0, 'use_amp': False,\n"
+        "        'ema_momentum': 0.0, 'read_metadata_procs': 1,\n"
+        "    },\n"
+        "    'inference': {'batch_size': 1, 'num_overlap': 2},\n"
+        "    'augmentations': {'enable': False},\n"
+        "})\n"
+        "T.get_model_from_config = lambda *a, **k: (Tiny(), cfg)\n"
+        "T.demix = lambda c, m, mix, *a, **k: {'vocals': 0.5 * mix}\n"
+        "opts = []\n"
+        "OrigAdam = T.Adam\n"
+        "class SpyAdam(OrigAdam):\n"
+        "    def __init__(self, *a, **k):\n"
+        "        super().__init__(*a, **k)\n"
+        "        opts.append(self)\n"
+        "T.Adam = SpyAdam\n"
+        "lrs = []\n"
+        "orig_valid = T.valid\n"
+        "def spy_valid(*a, **k):\n"
+        "    lrs.append(opts[0].param_groups[0]['lr'])\n"
+        "    return orig_valid(*a, **k)\n"
+        "T.valid = spy_valid\n"
+        "out_dir = Path(sys.argv[1])\n"
+        "T.train_model(sys.argv[2:])\n"
+        "rank = os.environ['RANK']\n"
+        "(out_dir / f'rank_{rank}.json').write_text(json.dumps(lrs))\n"
+    )
+    root = Path(__file__).resolve().parents[1]
+    env = dict(
+        os.environ,
+        PYTHONPATH=str(root),
+        WANDB_MODE="disabled",
+        ACCELERATE_USE_CPU="true",
+        OMP_NUM_THREADS="2",
+    )
+    if sys.platform == "darwin":
+        env.setdefault("GLOO_SOCKET_IFNAME", "lo0")
+
+    result = subprocess.run(
+        [
+            sys.executable, "-m", "torch.distributed.run",
+            "--nproc_per_node", "2",
+            "--master_addr", "127.0.0.1",
+            "--master_port", str(free_port()),
+            str(runner),
+            str(multi_dir),
+            "--model_type", "mdx23c",
+            "--config_path", "unused",
+            "--data_path", str(train_dir),
+            "--valid_path", str(valid_dir),
+            "--results_path", str(multi_dir / "results"),
+            "--use_mse_loss",
+        ],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + "\n" + result.stderr
+
+    rank0 = json.loads((multi_dir / "rank_0.json").read_text())
+    rank1 = json.loads((multi_dir / "rank_1.json").read_text())
+    assert rank0 == rank1
+    assert rank0 == single_lrs

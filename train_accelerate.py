@@ -89,7 +89,7 @@ class MSSValidationDataset(torch.utils.data.Dataset):
 
 
 def train_model(args):
-    accelerator = Accelerator()
+    accelerator = Accelerator(step_scheduler_with_optimizer=False)
     device = accelerator.device
 
     parser = argparse.ArgumentParser()
@@ -373,7 +373,7 @@ def train_model(args):
                     accelerator.save(unwrapped_model.state_dict(), store_path)
                 best_sdr = sdr_avg
 
-            scheduler.step(sdr_avg)
+        scheduler.step(sdr_avg)
 
         sdr_list = None
         accelerator.wait_for_everyone()
