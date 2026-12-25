@@ -38,7 +38,7 @@ class TestScriptDefaultOutput(unittest.TestCase):
         output = trim.trim_directory({'input_directory': source, 'start_sec': 0, 'end_sec': 0.05})
 
         self.assertEqual(sf.info(song).frames, 800)
-        self.assertEqual(output, os.path.join('tests', source.lstrip(os.sep)))
+        self.assertEqual(output, os.path.join('tests', os.path.splitdrive(source)[1].lstrip(os.sep)))
         self.assertEqual(sf.info(os.path.join(output, 'song', 'vocals.wav')).frames, 400)
 
     def test_absolute_and_parent_paths_stay_under_prefix(self):
@@ -49,7 +49,7 @@ class TestScriptDefaultOutput(unittest.TestCase):
                          os.path.join('sub', os.pardir, relative)):
                 with self.subTest(script=module.__name__, path=path):
                     output = self.default_output(module, source_arg, output_arg, path)
-                    self.assertEqual(output, os.path.join(prefix, source.lstrip(os.sep)))
+                    self.assertEqual(output, os.path.join(prefix, os.path.splitdrive(source)[1].lstrip(os.sep)))
 
     def test_relative_paths_are_mirrored(self):
         for module, source_arg, output_arg, prefix in SCRIPTS:
@@ -65,7 +65,9 @@ class TestScriptDefaultOutput(unittest.TestCase):
                          r'\\server\share\data\set'):
                 with self.subTest(script=module.__name__, path=path), patch.object(module, 'os', windows_os):
                     output = self.default_output(module, source_arg, output_arg, path)
-                    self.assertEqual(output, ntpath.join(prefix, 'data', 'set'))
+                    # 'C:data' is relative to the current directory of the drive
+                    tail = ntpath.splitdrive(ntpath.abspath(path))[1].lstrip(ntpath.sep)
+                    self.assertEqual(output, ntpath.join(prefix, tail))
 
 
 if __name__ == '__main__':
