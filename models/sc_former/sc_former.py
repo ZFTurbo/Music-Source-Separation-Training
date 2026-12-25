@@ -230,6 +230,10 @@ class FeatureConversion(nn.Module):
         self.channels = channels
         self.preserve_amp_dtype = preserve_amp_dtype
 
+    # torch.compile (checked with torch 2.11) can give wrong gradients through this rfft / irfft inside the compiled graph:
+    # the loss is right, but the gradients of all layers before it are ~20x too large and point elsewhere.
+    # It depends on the graph (number of stems, model size), so the FFT always runs outside of it.
+    @torch.compiler.disable
     def forward(self, x):
         # B, C, F, T = x.shape
         dtype_in = x.dtype
