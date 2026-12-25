@@ -34,6 +34,7 @@ warnings.filterwarnings("ignore")
 
 
 def valid(model, valid_loader, args, config, device, verbose=False):
+    model.eval()
     instruments = prefer_target_instrument(config)
 
     all_sdr = dict()
@@ -89,7 +90,7 @@ class MSSValidationDataset(torch.utils.data.Dataset):
 
 
 def train_model(args):
-    accelerator = Accelerator()
+    accelerator = Accelerator(step_scheduler_with_optimizer=False)
     device = accelerator.device
 
     parser = argparse.ArgumentParser()
@@ -169,12 +170,8 @@ def train_model(args):
 
     if args.start_check_point != '':
         accelerator.print('Start from checkpoint: {}'.format(args.start_check_point))
-        if 1:
-            load_not_compatible_weights(model, args.start_check_point, verbose=False)
-        else:
-            model.load_state_dict(
-                torch.load(args.start_check_point)
-            )
+        checkpoint = torch.load(args.start_check_point, weights_only=False, map_location='cpu')
+        load_not_compatible_weights(model, checkpoint, verbose=False)
 
     optim_params = dict()
     if 'optimizer' in config:
@@ -377,7 +374,7 @@ def train_model(args):
                     accelerator.save(unwrapped_model.state_dict(), store_path)
                 best_sdr = sdr_avg
 
-            scheduler.step(sdr_avg)
+        scheduler.step(sdr_avg)
 
         sdr_list = None
         accelerator.wait_for_everyone()
