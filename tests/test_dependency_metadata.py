@@ -18,3 +18,5 @@ def test_runtime_dependency_requirements_are_consistent():
                     for req in map(Requirement, (root / 'requirements.txt').read_text().splitlines())}
     assert project['torch'] == requirements['torch'] == '>=2.6.0'
     assert project['filelock'] == requirements['filelock'] == '>=3.12'
+    compatibility = (root / 'docs' / 'compatibility.md').read_text(encoding='utf-8')
+    assert f"`torch{project['torch']}`" in compatibility

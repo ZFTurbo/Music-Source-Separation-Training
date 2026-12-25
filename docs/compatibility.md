@@ -9,9 +9,10 @@ wheels for the target Python, operating system, and GPU stack.
 
 ## PyTorch and CUDA
 
-MSST supports `torch>=2.0.1,<2.12`. Training and model extras that use
-TorchAudio apply the same version range; TorchAudio's own metadata selects the
-matching Torch release.
+MSST requires `torch>=2.6.0`. It sets no upper bound on Torch or TorchAudio.
+TorchAudio's own metadata selects a compatible pair: releases up to 2.10 require
+exactly one Torch version, while 2.11.0 declares no Torch requirement and 2.11.1
+requires `torch>=2.11`.
 
 CUDA binaries are not bundled by MSST. On a GPU system, install the wheel from
 the appropriate [PyTorch package index](https://pytorch.org/get-started/locally/)
