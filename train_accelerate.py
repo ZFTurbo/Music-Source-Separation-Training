@@ -34,6 +34,7 @@ warnings.filterwarnings("ignore")
 
 
 def valid(model, valid_loader, args, config, device, verbose=False):
+    model.eval()
     instruments = prefer_target_instrument(config)
 
     all_sdr = dict()

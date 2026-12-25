@@ -277,3 +277,61 @@ def test_multiprocess_scheduler_matches_single_process(
     rank1 = json.loads((multi_dir / "rank_1.json").read_text())
     assert rank0 == rank1
     assert rank0 == single_lrs
+
+
+@pytest.mark.parametrize("ema_momentum", [0.0, 0.9])
+def test_validation_runs_in_eval_mode_and_training_resumes_in_train_mode(
+    tmp_path, monkeypatch, accelerate_train, ema_momentum
+):
+    train_accelerate, _ = accelerate_train
+    model = TinyNet()
+    in_valid = [False]
+    train_bn_modes = []
+    valid_records = []
+
+    def train_hook(mod, _inp):
+        if not in_valid[0]:
+            train_bn_modes.append(mod.training)
+
+    handle = model.bn.register_forward_pre_hook(train_hook)
+    orig_valid = train_accelerate.valid
+
+    def checked_valid(val_model, *args, **kwargs):
+        before = {name: buf.clone() for name, buf in val_model.named_buffers()}
+        seen_modes = []
+        hooks = [
+            sub.register_forward_pre_hook(lambda m, _i: seen_modes.append(m.training))
+            for sub in val_model.modules()
+            if isinstance(sub, (nn.BatchNorm1d, nn.Dropout))
+        ]
+        in_valid[0] = True
+        try:
+            res = orig_valid(val_model, *args, **kwargs)
+        finally:
+            in_valid[0] = False
+            for h in hooks:
+                h.remove()
+        changed = [
+            name for name, buf in val_model.named_buffers() if not torch.equal(before[name], buf)
+        ]
+        valid_records.append((seen_modes, changed))
+        return res
+
+    monkeypatch.setattr(train_accelerate, "valid", checked_valid)
+    try:
+        run_inprocess(
+            tmp_path,
+            monkeypatch,
+            accelerate_train,
+            model,
+            make_config(num_epochs=2, ema_momentum=ema_momentum),
+            extra_args=("--pre_valid",),
+        )
+    finally:
+        handle.remove()
+
+    assert len(valid_records) == 3
+    for seen_modes, changed in valid_records:
+        assert seen_modes and all(mode is False for mode in seen_modes)
+        assert changed == []
+    assert train_bn_modes == [True, True]
