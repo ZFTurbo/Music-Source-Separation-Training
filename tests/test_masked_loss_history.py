@@ -31,6 +31,17 @@ def test_history_of_one_batch_keeps_the_original_loss(coarse, q_history):
         assert torch.equal(loss_fn(y_, y), masked_loss(y_, y, q=0.95, coarse=coarse))
 
 
+@pytest.mark.parametrize('q_history', [None, 100])
+def test_batch_of_one_is_not_masked(q_history):
+    rng = torch.Generator().manual_seed(0)
+    y_, y = random_batch(rng, 1)
+    y_.requires_grad_()
+    loss = build(q_history)(y_, y)
+    loss.backward()
+    assert torch.isclose(loss, torch.nn.functional.mse_loss(y_, y))
+    assert (y_.grad.abs().sum(dim=(-1, -2)) > 0).all()
+
+
 @pytest.mark.parametrize('q_history, low, high', [(1, 0.5, 0.5), (100, 0.03, 0.07)])
 def test_history_drops_the_requested_share_of_a_small_batch(q_history, low, high):
     rng = torch.Generator().manual_seed(0)
