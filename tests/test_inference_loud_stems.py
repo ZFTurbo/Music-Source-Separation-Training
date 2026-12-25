@@ -50,6 +50,12 @@ class TestInferenceLoudStems(unittest.TestCase):
                 written = self.run_folder(flac_file=True, pcm_type=pcm_type)
                 self.assertEqual(written, {'vocals.wav': ('FLOAT', 1.5), 'bass.flac': (pcm_type, 0.5)})
 
+    def test_pcm_type_without_flac_file_writes_wav(self):
+        for pcm_type in ['PCM_16', 'PCM_24']:
+            with self.subTest(pcm_type=pcm_type):
+                written = self.run_folder(pcm_type=pcm_type)
+                self.assertEqual(written, {'vocals.wav': ('FLOAT', 1.5), 'bass.wav': (pcm_type, 0.5)})
+
     def test_default_output_stays_float_wav(self):
         self.assertEqual(self.run_folder(), {'vocals.wav': ('FLOAT', 1.5), 'bass.wav': ('FLOAT', 0.5)})
 
