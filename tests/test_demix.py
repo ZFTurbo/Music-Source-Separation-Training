@@ -45,6 +45,17 @@ class TestDemixWindows(unittest.TestCase):
                 result = self.demix(mix, IdentityModel(), batch_size, overlap)
                 np.testing.assert_allclose(result, mix, rtol=1e-6)
 
+    def test_htdemucs_with_one_instrument_returns_dict(self):
+        # inference.py and valid.py look the result up by instrument name.
+        config = ConfigDict({
+            'training': {'instruments': ['vocals'], 'samplerate': 100, 'segment': 1, 'use_amp': False},
+            'inference': {'num_overlap': 2, 'batch_size': 2},
+        })
+        mix = np.ones((2, 250), dtype=np.float32)
+        result = model_utils.demix(config, IdentityModel(), mix, 'cpu', 'htdemucs')
+        self.assertEqual(list(result), ['vocals'])
+        np.testing.assert_allclose(result['vocals'], mix, rtol=1e-6)
+
     def test_predictions_do_not_depend_on_batch_size(self):
         for length, overlap, batch_size, pad_batch in (
             (500, 2, 3, False), (513, 2, 8, False), (425, 4, 8, True),

@@ -181,7 +181,7 @@ def run_folder(
             else:
                 codec = "wav"
 
-            subtype = args.pcm_type
+            subtype = args.pcm_type if peak <= 1.0 else 'FLOAT'
 
             # Generate output directory structure using relative paths
             dirnames, fname = format_filename(

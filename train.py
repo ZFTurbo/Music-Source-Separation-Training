@@ -124,6 +124,10 @@ def train_one_epoch(model: torch.nn.Module, config: ConfigDict, args: argparse.N
     model.train()
     if not ddp:
         model.to(device)
+    if ema_model is not None:
+        ema_model.train()  # validation merges loralib weights, unmerge before averaging
+        if not ddp:
+            ema_model.to(device)  # multi-GPU validation leaves it on the CPU
     if should_print:
         print(f'Train epoch: {epoch} Learning rate: {optimizer.param_groups[0]["lr"]}')
         sys.stdout.flush()
@@ -426,6 +430,7 @@ def _train_model(args, rank, world_size, batch_report_attempt=None):
         ema_model = AveragedModel(model_module, multi_avg_fn=get_ema_multi_avg_fn(config.training.ema_momentum))
 
     # Compiled in place, so state_dict keys don't change (checkpoints and EMA work as usual)
+    # The EMA copy is made before and is validated, so it is compiled too
     if args.compile:
         # DataParallel replicas reuse the compiled function bound to the original module -> wrong weights
         if not ddp and torch.cuda.is_available() and len(device_ids) > 1:
@@ -433,6 +438,8 @@ def _train_model(args, rank, world_size, batch_report_attempt=None):
                   'Use train_ddp.py for multi-GPU training with --compile')
         else:
             compile_model(model_module, inplace=True)
+            if ema_model is not None:
+                compile_model(ema_model.module, inplace=True)
         
     if args.do_max_batch:
         if ddp:
@@ -540,11 +547,11 @@ def _train_model(args, rank, world_size, batch_report_attempt=None):
         if should_print:
             save_last_weights(args, model, device_ids, optimizer, epoch, all_time_all_metrics, all_losses, best_metric, scheduler)
         if ddp:
-            metrics_avg, all_metrics = valid_multi_gpu(model, args, config, args.device_ids, verbose=False)
+            metrics_avg, all_metrics = valid_multi_gpu(model_to_valid, args, config, args.device_ids, verbose=False)
             if rank == 0:
                 all_time_all_metrics[f"epoch_{epoch}"] = all_metrics
                 best_metric = compute_epoch_metrics(
-                    model=model,
+                    model=model_to_valid,
                     args=args,
                     config=config,
                     device=device,
@@ -567,7 +574,7 @@ def _train_model(args, rank, world_size, batch_report_attempt=None):
                 g['lr'] = lr
         else:
             best_metric = compute_epoch_metrics(
-                model=model,
+                model=model_to_valid,
                 args=args,
                 config=config,
                 device=device,
