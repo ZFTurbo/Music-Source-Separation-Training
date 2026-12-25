@@ -152,7 +152,8 @@ def masked_loss(
         if torch.isfinite(current).all():  # one nan would spoil the quantile of all the next batches
             history.append(current)
     quantile = torch.quantile(pool, q, interpolation='linear', dim=1, keepdim=True)
-    mask = loss < quantile
+    # a pool of one element is its own quantile, so `<` would always drop it (batch size 1, coarse)
+    mask = (loss < quantile) | (pool.shape[1] == 1)
     return (loss * mask).mean()
 
 
