@@ -169,12 +169,8 @@ def train_model(args):
 
     if args.start_check_point != '':
         accelerator.print('Start from checkpoint: {}'.format(args.start_check_point))
-        if 1:
-            load_not_compatible_weights(model, args.start_check_point, verbose=False)
-        else:
-            model.load_state_dict(
-                torch.load(args.start_check_point)
-            )
+        checkpoint = torch.load(args.start_check_point, weights_only=False, map_location='cpu')
+        load_not_compatible_weights(model, checkpoint, verbose=False)
 
     optim_params = dict()
     if 'optimizer' in config:
