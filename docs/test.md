@@ -4,12 +4,12 @@
 Overview
 --------
 
-The `tests.py` script is designed to verify the functionality of a specific configuration, model weights, and dataset before proceeding with training, validation, or inference. Additionally, it allows the specification of other parameters, which can be passed either through the command line or via the `base_args` variable in the script.
+The `tests/test.py` script is designed to verify the functionality of a specific configuration, model weights, and dataset before proceeding with training, validation, or inference. Additionally, it allows the specification of other parameters, which can be passed either through the command line or via the `base_args` variable in the script.
 
 Usage
 -----
 
-To use `tests.py`, provide the desired arguments via the command line using the `--` prefix. It is mandatory to specify the following arguments:
+To use `tests/test.py`, provide the desired arguments via the command line using the `--` prefix. It is mandatory to specify the following arguments:
 
 *   `--model_type`
     
@@ -25,7 +25,7 @@ To use `tests.py`, provide the desired arguments via the command line using the 
 For example:
 
 ```
-python tests.py --check_train \
+python tests/test.py --check_train \
 --config_path config.yaml \
 --model_type scnet \
 --data_path /path/to/data \
@@ -149,4 +149,4 @@ Additional Script: `admin_test.py`
 
 The `admin_test.py` script provides a way to verify the functionality of all configurations and models without specifying model weights or datasets. By default, it performs validation and inference. The configurations and corresponding parameters can be modified using the `MODEL_CONFIGS` variable in the script.
 
-This script is useful for bulk testing and ensuring that multiple configurations are correctly set up. It can help identify potential issues with configurations or models before proceeding to detailed testing with `tests.py` or full-scale training.
+This script is useful for bulk testing and ensuring that multiple configurations are correctly set up. It can help identify potential issues with configurations or models before proceeding to detailed testing with `tests/test.py` or full-scale training.
