@@ -370,6 +370,9 @@ class MSSDataset(torch.utils.data.Dataset):
 
         total_tracks = len(self.metadata)
         max_ratio = self.config.training.get('max_class_presence_ratio', 0.4)
+        # the cache is only valid for the same tracks and instruments
+        track_paths = [path for path, _ in self.metadata]
+        instruments = list(self.instruments)
 
         if os.path.isfile(cache_path):
             if should_print:
@@ -379,7 +382,8 @@ class MSSDataset(torch.utils.data.Dataset):
                 cache = json.load(f)
 
             if (
-                    cache.get("total_tracks") == total_tracks and
+                    cache.get("track_paths") == track_paths and
+                    cache.get("instruments") == instruments and
                     cache.get("max_ratio") == max_ratio
             ):
                 self.class_to_tracks = cache["class_to_tracks"]
@@ -445,7 +449,8 @@ class MSSDataset(torch.utils.data.Dataset):
         with open(cache_path, "w", encoding="utf8") as f:
             json.dump(
                 {
-                    "total_tracks": total_tracks,
+                    "track_paths": track_paths,
+                    "instruments": instruments,
                     "max_ratio": max_ratio,
                     "class_to_tracks": filtered_class_to_tracks,
                 },
