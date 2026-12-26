@@ -34,6 +34,7 @@ training:
   num_epochs: 500
   num_steps: 1000
   q: 0.95
+  coarse_loss_clip: true
   optimizer: adam
   use_amp: true
 
