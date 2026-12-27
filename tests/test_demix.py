@@ -78,6 +78,13 @@ class TestDemixWindows(unittest.TestCase):
                 result = self.demix(mix, IdentityModel(), batch_size, overlap=1)
                 np.testing.assert_allclose(result, mix, rtol=1e-6)
 
+    def test_chunk_boundaries_are_kept_without_overlap(self):
+        for length, batch_size in ((200, 1), (250, 2), (500, 8), (513, 3)):
+            with self.subTest(length=length, batch=batch_size):
+                mix = np.ones((2, length), dtype=np.float32)
+                result = self.demix(mix, IdentityModel(), batch_size, overlap=1)
+                np.testing.assert_allclose(result, mix, rtol=1e-6)
+
     def test_base_window_is_not_modified(self):
         window = model_utils._getWindowingArray(100, 10)
         expected = window.clone()
