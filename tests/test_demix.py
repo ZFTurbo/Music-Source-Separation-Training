@@ -1,3 +1,4 @@
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -5,7 +6,9 @@ import numpy as np
 import torch
 from ml_collections import ConfigDict
 
+import inference
 from utils import model_utils
+from utils.settings import parse_args_inference
 
 
 class IdentityModel(torch.nn.Module):
@@ -78,6 +81,39 @@ class TestDemixWindows(unittest.TestCase):
                 result = self.demix(mix, IdentityModel(), batch_size, overlap=1)
                 np.testing.assert_allclose(result, mix, rtol=1e-6)
 
+    def test_overlap_does_not_have_to_be_a_whole_number(self):
+        for length in (1, 95, 100, 101, 191, 250, 513):
+            for overlap in (1.01, 1.1, 1.25, 1.5, 2.5):
+                for batch_size in (1, 3):
+                    with self.subTest(length=length, overlap=overlap, batch=batch_size):
+                        mix = np.random.default_rng(0).uniform(0.5, 1, (2, length)).astype(np.float32)
+                        result = self.demix(mix, IdentityModel(), batch_size, overlap)
+                        np.testing.assert_allclose(result, mix, rtol=1e-6)
+
+    def test_number_of_processed_chunks(self):
+        # about length / chunk_size * overlap, plus the reflected borders
+        for overlap, expected in ((1, 10), (1.1, 12), (1.25, 13), (2, 22), (4, 46)):
+            chunks = []
+
+            def count(x):
+                chunks.append(len(x))
+                return x[:, None]
+
+            with self.subTest(overlap=overlap):
+                self.demix(np.ones((2, 1000), dtype=np.float32), count, 1, overlap)
+                self.assertEqual(sum(chunks), expected)
+
+    def test_same_result_with_a_whole_number_written_as_a_float(self):
+        mix = np.random.default_rng(0).normal(0, 1, (2, 513)).astype(np.float32)
+        for overlap in (1, 2, 3, 7):
+            result = self.demix(mix, ChunkPositionModel(), 1, float(overlap))
+            np.testing.assert_array_equal(result, self.demix(mix, ChunkPositionModel(), 1, overlap))
+
+    def test_overlap_below_one_is_rejected(self):
+        for overlap in (0, 0.9):
+            with self.assertRaisesRegex(ValueError, 'below 1'):
+                self.demix(np.ones((2, 500), dtype=np.float32), IdentityModel(), 1, overlap)
+
     def test_base_window_is_not_modified(self):
         window = model_utils._getWindowingArray(100, 10)
         expected = window.clone()
@@ -96,6 +132,32 @@ class TestDemixWindows(unittest.TestCase):
             config, model, mix, result, 'cpu', 'mdx23c', bigshifts=3
         )
         np.testing.assert_allclose(result['vocals'], mix, rtol=1e-6)
+
+
+class TestChunkSettings(unittest.TestCase):
+    def used_config(self, **options):
+        """ returns the settings that inference.py separates with """
+        config = ConfigDict({
+            'audio': {'chunk_size': 100},
+            'inference': {'num_overlap': 2, 'chunk_size': 200, 'batch_size': 1},
+            'training': {'instruments': ['vocals']},
+        })
+        with patch.object(inference, 'get_model_from_config', return_value=(IdentityModel(), config)), \
+                patch.object(inference, 'run_folder') as run_folder:
+            inference.proc_folder({'model_type': 'mdx23c', 'config_path': 'unused.yaml', 'force_cpu': True, **options})
+        return run_folder.call_args[0][2].inference.to_dict()
+
+    def test_settings_of_the_config_are_the_default(self):
+        self.assertEqual(self.used_config(), {'num_overlap': 2, 'chunk_size': 200, 'batch_size': 1})
+
+    def test_options_replace_the_settings_of_the_config(self):
+        self.assertEqual(self.used_config(num_overlap=1.1), {'num_overlap': 1.1, 'chunk_size': 200, 'batch_size': 1})
+        self.assertEqual(self.used_config(chunk_size=300), {'num_overlap': 2, 'chunk_size': 300, 'batch_size': 1})
+
+    def test_command_line(self):
+        with patch.object(sys, 'argv', ['inference.py', '--num_overlap', '1.1', '--chunk_size', '441000']):
+            args = parse_args_inference(None)
+        self.assertEqual((args.num_overlap, args.chunk_size), (1.1, 441000))
 
 
 if __name__ == '__main__':
