@@ -13,7 +13,7 @@ def stft(wave, nfft, hl):
 
 
 def istft(spec, hl, length):
-    return librosa.istft(spec, hop_length=hl, length=length)
+    return librosa.istft(spec, hop_length=hl, length=length, dtype=spec.real.dtype)
 
 
 def absmax(a, *, axis):
