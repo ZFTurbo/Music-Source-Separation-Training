@@ -30,6 +30,13 @@ INTERNAL_LOSS_MODELS = (
         'sc_former_fission',
         'dr_roformer',)
 
+# Models with one mask estimator per instrument on top of a shared network, so any of them can be left out
+SEPARATE_MASK_MODELS = (
+        'mel_band_roformer',
+        'bs_roformer',
+        'mel_band_conformer',
+        'bs_conformer',)
+
 
 def get_amp_dtype(config) -> torch.dtype:
     """
@@ -275,7 +282,9 @@ def parse_args_inference(dict_args: Union[Dict, None]) -> argparse.Namespace:
                         help="invert vocals to get instrumental if provided")
     parser.add_argument("--instruments", nargs='+', type=str, default=None,
                         help="Only save these instruments, e.g. --instruments vocals drums. Default: all instruments."
-                             " Use 'instrumental' together with --extract_instrumental")
+                             " Use 'instrumental' together with --extract_instrumental."
+                             " BS / Mel-Band Roformer and Conformer models don't compute the others,"
+                             " which takes less memory and time")
     parser.add_argument("--disable_detailed_pbar", action='store_true', help="disable detailed progress bar")
     parser.add_argument("--force_cpu", action='store_true', help="Force the use of CPU even if CUDA is available")
     parser.add_argument("--flac_file", action='store_true', help="Output flac file instead of wav")
@@ -344,7 +353,73 @@ def load_config(model_type: str, config_path: str) -> Union[ConfigDict, OmegaCon
         raise ValueError(f"Error loading configuration: {e}")
 
 
-def get_model_from_config(model_type: str, config_path: str) -> Tuple[nn.Module, Union[ConfigDict, OmegaConf]]:
+def select_instruments(model_type: str, config: Union[ConfigDict, OmegaConf], instruments: List[str]) -> List[int]:
+    """
+    Reduce a configuration to the given instruments, if its model can leave out the others.
+
+    'instrumental' is not a model output: it stands for the instrument that is subtracted from the
+    mixture to get it (see `get_subtracted_instrument`).
+
+    Args:
+        model_type (str): Identifier of the model family.
+        config (Union[ConfigDict, OmegaConf]): Configuration, changed in place.
+        instruments (List[str]): Names of the instruments to keep.
+
+    Returns:
+        List[int]: Positions of the kept instruments in the original configuration, in the same order.
+        Empty if the configuration was not changed: the model always computes all its instruments,
+        all of them are needed, or some names are unknown.
+    """
+    available = list(config.training.instruments)
+    needed = {get_subtracted_instrument(available) if name == 'instrumental' and name not in available else name
+              for name in instruments}
+    if (model_type not in SEPARATE_MASK_MODELS
+            or getattr(config.training, 'target_instrument', None)
+            or config.model.get('num_stems', 1) != len(available)
+            or not needed.issubset(available)):
+        return []
+
+    ids = [i for i, name in enumerate(available) if name in needed]
+    if len(ids) == len(available):
+        return []
+    config.training.instruments = [available[i] for i in ids]
+    config.model.num_stems = len(ids)
+    return ids
+
+
+def get_subtracted_instrument(instruments: List[str]) -> str:
+    """ Instrument to subtract from the mixture to get the 'instrumental' track. """
+    return 'vocals' if 'vocals' in instruments else instruments[0]
+
+
+def select_mask_estimators(state_dict: Dict[str, torch.Tensor], ids: List[int], prefix: str = '') -> None:
+    """
+    Keep only the mask estimators `ids` in the weights of a SEPARATE_MASK_MODELS model, numbered from 0.
+
+    Weights that already have this number of mask estimators are not changed.
+
+    Args:
+        state_dict (Dict[str, torch.Tensor]): Weights, changed in place.
+        ids (List[int]): Positions of the mask estimators to keep, in increasing order.
+        prefix (str): Start of the names of all weights of the model.
+    """
+    prefix += 'mask_estimators.'
+    names = {name: name[len(prefix):].split('.', 1) for name in state_dict if name.startswith(prefix)}
+    if len({number for number, _ in names.values()}) == len(ids):
+        return
+    kept = {}
+    for name, (number, rest) in names.items():
+        weight = state_dict.pop(name)
+        if int(number) in ids:
+            kept[f'{prefix}{ids.index(int(number))}.{rest}'] = weight
+    state_dict.update(kept)
+
+
+def get_model_from_config(
+        model_type: str,
+        config_path: str,
+        instruments: Union[List[str], None] = None
+) -> Tuple[nn.Module, Union[ConfigDict, OmegaConf]]:
     """
     Load and instantiate a model using a configuration file.
 
@@ -356,6 +431,9 @@ def get_model_from_config(model_type: str, config_path: str) -> Tuple[nn.Module,
             'scnet', 'mel_band_conformer', etc.).
         config_path (str): Filesystem path to the configuration file used to
             initialize the model.
+        instruments (Union[List[str], None]): If given, a model that can do it is built only for
+            these instruments (see `select_instruments`). It still loads the weights of the
+            complete model, and the returned configuration has only these instruments.
 
     Returns:
         Tuple[nn.Module, Union[ConfigDict, OmegaConf]]: A tuple containing the
@@ -375,6 +453,7 @@ def get_model_from_config(model_type: str, config_path: str) -> Tuple[nn.Module,
         if config.model['sage_attention']:
             print('sage_attention is no longer supported and is ignored')
         del config.model['sage_attention']
+    selected_ids = select_instruments(model_type, config, instruments) if instruments else []
     if model_type == 'mdx23c':
         from models.mdx23c_tfc_tdf_v3 import TFC_TDF_net
         model = TFC_TDF_net(config)
@@ -492,6 +571,11 @@ def get_model_from_config(model_type: str, config_path: str) -> Tuple[nn.Module,
         model = VitMelRoformer(**dict(config.model))
     else:
         raise ValueError(f"Unknown model type: {model_type}")
+
+    if selected_ids:
+        model.register_load_state_dict_pre_hook(
+            lambda module, state_dict, prefix, *args: select_mask_estimators(state_dict, selected_ids, prefix)
+        )
 
     return model, config
 
