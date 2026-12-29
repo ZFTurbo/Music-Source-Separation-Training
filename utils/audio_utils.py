@@ -87,6 +87,53 @@ def denormalize_audio(audio: np.ndarray, norm_params: Dict[str, float]) -> np.nd
     return audio * norm_params["std"] + norm_params["mean"]
 
 
+def silence_inaudible_parts(
+    stem: np.ndarray,
+    mix: np.ndarray,
+    sample_rate: int,
+    threshold: float,
+    min_duration: float = 3.0
+) -> np.ndarray:
+    """
+    Silence the parts of a separated stem that can't be heard in the mixture.
+
+    Where an instrument doesn't play, a model often leaves a faint rest of the
+    other ones. The level is compared with the mixture at the same moment, so a
+    quiet solo is kept. Everything else is returned unchanged.
+
+    Args:
+        stem (np.ndarray): Separated audio of shape (channels, time).
+        mix (np.ndarray): Mixture of shape (channels, time).
+        sample_rate (int): Sample rate of both.
+        threshold (float): How many dB below the mixture the stem has to be.
+        min_duration (float): Shortest part to silence, in seconds, so that the
+            end of a note is not cut between two others.
+
+    Returns:
+        np.ndarray: Audio of shape (channels, time), with fades of a tenth of a second.
+    """
+
+    block = sample_rate // 10
+    starts = np.arange(0, stem.shape[-1], block)
+
+    def energy(audio):
+        return np.add.reduceat(np.square(audio).mean(axis=0), starts)
+
+    audible = energy(stem) * 10 ** (threshold / 10) >= energy(mix)
+    # one more block on both sides, so that the fades are outside of what can be heard
+    around = np.pad(audible, 1)
+    audible = around[:-2] | around[1:-1] | around[2:]
+    edges = np.flatnonzero(np.diff(np.concatenate([[True], audible, [True]])))
+    for start, end in edges.reshape(-1, 2):
+        if (end - start) * block < min_duration * sample_rate:
+            audible[start:end] = True
+    if audible.all():
+        return stem
+
+    gain = np.interp(np.arange(stem.shape[-1]), starts + block / 2, audible.astype(np.float32))
+    return stem * gain.astype(stem.dtype)
+
+
 def draw_spectrogram(waveform: np.ndarray, sample_rate: int, length: float, output_file: str) -> None:
     """
     Generate and save a spectrogram image from an audio waveform.

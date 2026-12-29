@@ -276,6 +276,10 @@ def parse_args_inference(dict_args: Union[Dict, None]) -> argparse.Namespace:
     parser.add_argument("--instruments", nargs='+', type=str, default=None,
                         help="Only save these instruments, e.g. --instruments vocals drums. Default: all instruments."
                              " Use 'instrumental' together with --extract_instrumental")
+    parser.add_argument("--silence_threshold", type=float, default=None,
+                        help="Silence a stem where it stays this many dB below the mixture for at least 3 seconds,"
+                             " e.g. 35. Removes the faint rest of the other instruments where this one doesn't play."
+                             " Default is to keep everything")
     parser.add_argument("--disable_detailed_pbar", action='store_true', help="disable detailed progress bar")
     parser.add_argument("--force_cpu", action='store_true', help="Force the use of CPU even if CUDA is available")
     parser.add_argument("--flac_file", action='store_true', help="Output flac file instead of wav")

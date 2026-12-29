@@ -16,7 +16,7 @@ import torch.nn as nn
 current_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(current_dir)
 
-from utils.audio_utils import normalize_audio, denormalize_audio, draw_spectrogram
+from utils.audio_utils import normalize_audio, denormalize_audio, draw_spectrogram, silence_inaudible_parts
 from utils.settings import get_model_from_config, parse_args_inference
 from utils.model_utils import bigshifts_wrapper
 from utils.model_utils import prefer_target_instrument, apply_tta, load_start_checkpoint, compile_model, half_model
@@ -174,6 +174,8 @@ def run_folder(
             if selected_instruments is not None and instr not in selected_instruments:
                 continue
             estimates = waveforms_orig[instr]
+            if getattr(args, "silence_threshold", None) is not None:
+                estimates = silence_inaudible_parts(estimates, mix_orig, sample_rate, args.silence_threshold)
 
             peak: float = float(np.abs(estimates).max())
             if peak <= 1.0 and args.flac_file:
