@@ -28,13 +28,14 @@ training:
   use_amp: true # enable or disable usage of mixed precision (float16) - usually it must be true
 
 model:
-  sr: 44100
-  win: 2048
-  stride: 512
-  feature_dim: 128
-  num_repeat_mask: 8
-  num_repeat_map: 4
-  num_output: 2
+  dim: 128
+  depth: 6
+  stereo: true
+  num_stems: 2
+  module_type: mamba2
+  stft_n_fft: 2048
+  stft_hop_length: 512
+  stft_win_length: 2048
 
 augmentations:
   enable: false # enable or disable all augmentations (to fast disable if needed)
