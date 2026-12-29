@@ -3,9 +3,153 @@ import numpy as np
 import os
 import soundfile as sf
 import matplotlib.pyplot as plt
-from typing import Dict, Tuple, Optional
+from typing import Dict, Tuple, Optional, Union
 
+import torch
+import torch.nn.functional as F
 import torch.distributed as dist
+
+
+def apply_mixture_consistency(
+    waveforms: Dict[str, np.ndarray],
+    mix: np.ndarray,
+    device: Union[str, torch.device],
+    method: str = 'stft',
+    sample_rate: int = 44100,
+    n_fft: int = 2048,
+    hop_length: int = 512,
+) -> Dict[str, np.ndarray]:
+    """
+    Make the separated stems add up to the mixture by sharing the leftover signal.
+
+    The leftover is `mix - sum(stems)`. It is split between the stems by the
+    chosen rule, so the corrected stems add up to the mixture exactly.
+
+    Parameters
+    ----------
+    waveforms : Dict[str, np.ndarray]
+        Stems as dict name -> array of shape (channels, samples).
+    mix : np.ndarray
+        Mixture with shape (channels, samples).
+    device : str or torch.device
+        Device for the computation, e.g. 'cpu', 'cuda:0' or 'mps'.
+    method : str
+        Rule used to split the leftover: 'waveform' (smoothed power in the
+        time domain) or 'stft' (per-band correlation in the STFT domain).
+    sample_rate : int
+        Sample rate used to smooth the stem power.
+    n_fft, hop_length : int
+        STFT settings.
+
+    Returns
+    -------
+    Dict[str, np.ndarray]
+        New dict with the corrected stems. The input arrays are not changed.
+    """
+    if method not in ('waveform', 'stft'):
+        raise ValueError(f"Unknown mixture consistency method: {method}")
+
+    names = list(waveforms.keys())
+    if len(names) < 2:
+        print('Mixture consistency needs at least 2 stems. Skipped.')
+        return waveforms
+
+    length = min([mix.shape[-1]] + [waveforms[name].shape[-1] for name in names])
+    device = torch.device(device)
+
+    if method == 'waveform':
+        def run(dev):
+            mix_t = torch.from_numpy(np.ascontiguousarray(mix[..., :length])).to(dev)
+            stems_np = np.stack([waveforms[name][..., :length] for name in names]).astype(np.float32)
+            stems_t = torch.from_numpy(np.ascontiguousarray(stems_np)).to(dev)
+
+            with torch.no_grad():
+                residual = mix_t - stems_t.sum(dim=0)
+
+                power = (stems_t ** 2).mean(dim=1)
+                window = max(1, min(int(0.5 * sample_rate), length))
+                half = window // 2
+                index = torch.arange(length, device=dev)
+                lo = torch.clamp(index - half, min=0)
+                hi = torch.clamp(index + half + 1, max=length)
+                smoothed = []
+                for p in power:
+                    cumulative = torch.cat((
+                        torch.zeros(1, dtype=torch.float64, device=dev),
+                        torch.cumsum(p.to(torch.float64), dim=0),
+                    ))
+                    smoothed.append((cumulative[hi] - cumulative[lo]) / (hi - lo).to(torch.float64))
+                power = torch.stack(smoothed)
+
+                weights = power / (power.sum(dim=0, keepdim=True) + 1e-12)
+                corrected = stems_t + weights[:, None, :] * residual[None, :, :]
+                return corrected.detach().cpu().numpy()
+
+        corrected = run(device)
+
+        result = dict(waveforms)
+        for i, name in enumerate(names):
+            result[name] = corrected[i]
+        return result
+
+    kf, kt = 3, 5
+    eps = 1e-8
+
+    def run(dev):
+        window = torch.hann_window(n_fft, device=dev, dtype=torch.float32)
+        result = {name: waveforms[name].copy() for name in names}
+        pad_mode = 'reflect' if length > n_fft // 2 else 'constant'
+
+        def to_spec(audio):
+            audio_t = torch.from_numpy(
+                np.ascontiguousarray(audio[:length], dtype=np.float32)
+            ).to(dev)
+            return torch.stft(
+                audio_t, n_fft=n_fft, hop_length=hop_length, win_length=n_fft,
+                window=window, center=True, pad_mode=pad_mode, return_complex=True,
+            )
+
+        def smooth_power(power):
+            pooled = F.avg_pool2d(
+                power.unsqueeze(0).unsqueeze(0), (kf, kt), stride=1,
+                padding=(kf // 2, kt // 2), count_include_pad=False,
+            )
+            return pooled[..., :power.shape[-2], :power.shape[-1]].squeeze(0).squeeze(0)
+
+        def match_score(residual, spec):
+            return smooth_power((residual.conj() * spec).real.clamp_min(0.0))
+
+        with torch.no_grad():
+            for ch in range(mix.shape[0]):
+                mix_spec = to_spec(mix[ch])
+                stems_sum = torch.zeros_like(mix_spec)
+                for name in names:
+                    stems_sum = stems_sum + to_spec(waveforms[name][ch])
+
+                residual = mix_spec - stems_sum
+
+                score_sum = torch.zeros_like(mix_spec.real)
+                for name in names:
+                    score_sum = score_sum + match_score(residual, to_spec(waveforms[name][ch]))
+
+                for name in names:
+                    spec = to_spec(waveforms[name][ch])
+                    score = match_score(residual, spec)
+                    weights = torch.where(
+                        score_sum > eps,
+                        score / score_sum.clamp_min(eps),
+                        torch.full_like(score, 1.0 / len(names)),
+                    )
+                    corrected = spec + weights * residual
+                    audio = torch.istft(
+                        corrected, n_fft=n_fft, hop_length=hop_length,
+                        win_length=n_fft, window=window, center=True,
+                        length=length, return_complex=False,
+                    ).cpu().numpy()
+                    result[name][ch, :length] = audio
+        return result
+
+    return run(device)
 
 
 def read_audio_transposed(path: str, instr: Optional[str] = None, skip_err: bool = False) -> Tuple[Optional[np.ndarray], Optional[int]]:
@@ -45,6 +189,28 @@ def read_audio_transposed(path: str, instr: Optional[str] = None, skip_err: bool
         if len(mix.shape) == 1:  # For mono audio
             mix = np.expand_dims(mix, axis=-1)
         return mix.T, sr
+
+
+def mono_to_stereo(audio: np.ndarray, config) -> np.ndarray:
+    """
+    Duplicate the channel of a mono signal if the model works with stereo.
+
+    The number of channels is `audio.num_channels` of the config, or `training.channels`
+    if it is not set (Demucs-type configs).
+
+    Args:
+        audio (np.ndarray): Input audio array of shape (channels, time).
+        config: Model config (ConfigDict or OmegaConf).
+
+    Returns:
+        np.ndarray: Array of shape (2, time) for a mono signal and a stereo model,
+        otherwise the input array.
+    """
+
+    num_channels = config.get('audio', {}).get('num_channels', config.training.get('channels'))
+    if audio.shape[0] == 1 and num_channels == 2:
+        return np.concatenate([audio, audio], axis=0)
+    return audio
 
 
 def normalize_audio(audio: np.ndarray) -> Tuple[np.ndarray, Dict[str, float]]:

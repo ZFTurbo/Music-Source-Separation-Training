@@ -558,26 +558,23 @@ class MSSDataset(torch.utils.data.Dataset):
         current_config = {
             'chunk_size': self.chunk_size,
             'min_mean_abs': self.min_mean_abs,
-            'instruments': sorted(self.instruments)
+            'instruments': sorted(self.instruments),
+            'tracks': sorted((path, int(length)) for path, length in self.metadata),
         }
+        if self.dataset_type != 5:
+            current_config['num_precompute_chunks'] = self.config.training.get('num_precompute_chunks', None)
         if os.path.exists(chunks_cache_path):
             try:
                 cached_chunks = pickle.load(open(chunks_cache_path, 'rb'))
                 cached_config = cached_chunks.get('config', {})
-                config_matches = (
-                        cached_config.get('chunk_size') == current_config['chunk_size'] and
-                        cached_config.get('min_mean_abs') == current_config['min_mean_abs'] and
-                        cached_config.get('instruments') == current_config['instruments']
-                )
-                if config_matches:
+                changed = [key for key in current_config if cached_config.get(key) != current_config[key]]
+                if not changed:
                     self.chunks_metadata = cached_chunks['chunks_metadata']
                     if self.verbose and should_print:
                         print(f'Loaded {len(self.chunks_metadata)} cached chunks from {chunks_cache_path}')
                 else:
                     if self.verbose and should_print:
-                        print('Config changed, recomputing chunks...')
-                        print(f'Cached config: {cached_config}')
-                        print(f'Current config: {current_config}')
+                        print(f"Cached chunks do not match the current {', '.join(changed)}, recomputing chunks...")
                     self.chunks_metadata = self._precompute_and_cache_chunks(
                         chunks_cache_path, current_config)
             except Exception as e:

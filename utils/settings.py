@@ -295,6 +295,8 @@ def parse_args_inference(dict_args: Union[Dict, None]) -> argparse.Namespace:
                         "While this triples the runtime, it reduces noise and slightly improves prediction quality.")
     parser.add_argument("--bigshifts", type=int, default=1,
                         help="Number of circular time shifts to average during demix. Values <= 0 are treated as 1.")
+    parser.add_argument("--mix_consistency", type=str, choices=['waveform', 'stft'], default=None,
+                        help="Apply mixture consistency to the separated stems: 'waveform' for time-domain energy sharing, 'stft' for STFT band correlation.")
     parser.add_argument("--lora_checkpoint_peft", type=str, default='', help="Initial checkpoint to LoRA weights")
     parser.add_argument("--filename_template", type=str, default='{file_name}/{instr}',
                         help="Output filename template, without extension, using '/' for subdirectories. Default: '{file_name}/{instr}'")
