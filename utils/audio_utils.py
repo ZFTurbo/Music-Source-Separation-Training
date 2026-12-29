@@ -191,6 +191,28 @@ def read_audio_transposed(path: str, instr: Optional[str] = None, skip_err: bool
         return mix.T, sr
 
 
+def mono_to_stereo(audio: np.ndarray, config) -> np.ndarray:
+    """
+    Duplicate the channel of a mono signal if the model works with stereo.
+
+    The number of channels is `audio.num_channels` of the config, or `training.channels`
+    if it is not set (Demucs-type configs).
+
+    Args:
+        audio (np.ndarray): Input audio array of shape (channels, time).
+        config: Model config (ConfigDict or OmegaConf).
+
+    Returns:
+        np.ndarray: Array of shape (2, time) for a mono signal and a stereo model,
+        otherwise the input array.
+    """
+
+    num_channels = config.get('audio', {}).get('num_channels', config.training.get('channels'))
+    if audio.shape[0] == 1 and num_channels == 2:
+        return np.concatenate([audio, audio], axis=0)
+    return audio
+
+
 def normalize_audio(audio: np.ndarray) -> Tuple[np.ndarray, Dict[str, float]]:
     """
     Normalize an audio signal using mean and standard deviation.
