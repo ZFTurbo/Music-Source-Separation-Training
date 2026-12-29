@@ -84,6 +84,8 @@ python inference.py \
     --store_dir separation_results/
 ```
 
+To save only some of the stems, add `--instruments`, e.g. `--instruments vocals drums`. By default all stems are saved.
+
 All inference parameters are [here](https://github.com/ZFTurbo/Music-Source-Separation-Training/blob/main/utils/settings.py#L130).
 Convert models to ONNX and TensorRT formats [here](https://github.com/ZFTurbo/MSS_ONNX_TensorRT).
 
@@ -96,12 +98,12 @@ Convert models to ONNX and TensorRT formats [here](https://github.com/ZFTurbo/MS
 
 * `configs/config_*.yaml` - configuration files for models
 * `models/*` - set of available models for training and inference
-* `dataset.py` - dataset which creates new samples for training
-* `gui-wx.py` - GUI interface for code
+* `utils/dataset.py` - dataset which creates new samples for training
+* `gui/gui-wx.py` - GUI interface for code
 * `inference.py` - process folder with music files and separate them
 * `train.py` - main training code for single GPU
 * `train_ddp.py` - training code for Multi GPU config. Faster than `train.py`. Use it for 2 or more GPUs.
-* `utils.py` - common functions used by train/valid
+* `utils/*` - common functions used by train/valid
 * `valid.py` - validation of model with metrics
 * `ensemble.py` - useful script to ensemble results of different models to make results better (see [docs](docs/ensemble.md)).   
 
