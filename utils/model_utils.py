@@ -219,7 +219,11 @@ def demix(
         step = chunk_size // num_overlap
         border = chunk_size - step
         length_init = mix.shape[-1]
-        windowing_array = _getWindowingArray(chunk_size, fade_size).to(acc_device)
+        if border > 0:
+            windowing_array = _getWindowingArray(chunk_size, fade_size).to(acc_device)
+        else:
+            # Chunks do not overlap, so there is nothing to crossfade with
+            windowing_array = torch.ones(chunk_size, device=acc_device)
         # Add padding for generic mode to handle edge artifacts
         if length_init > 2 * border and border > 0:
             mix = nn.functional.pad(mix, (border, border), mode="reflect")
