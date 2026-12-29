@@ -5,7 +5,7 @@ from torch import nn, einsum, tensor, Tensor
 from torch.nn import Module, ModuleList
 import torch.nn.functional as F
 
-from models.bs_roformer.attend import Attend
+from models.bs_roformer.attend import Attend, rotate_queries_and_keys
 
 from torch.utils.checkpoint import checkpoint
 
@@ -116,8 +116,7 @@ class Attention(Module):
         q, k, v = rearrange(self.to_qkv(x), 'b n (qkv h d) -> qkv b h n d', qkv=3, h=self.heads)
 
         if exists(self.rotary_embed):
-            q = self.rotary_embed.rotate_queries_or_keys(q)
-            k = self.rotary_embed.rotate_queries_or_keys(k)
+            q, k = rotate_queries_and_keys(self.rotary_embed, q, k)
 
         out = self.attend(q, k, v)
 

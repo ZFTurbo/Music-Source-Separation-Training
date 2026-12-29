@@ -5,7 +5,7 @@ from torch import nn, einsum, tensor, Tensor
 from torch.nn import Module, ModuleList
 import torch.nn.functional as F
 
-from models.bs_roformer.attend import Attend
+from models.bs_roformer.attend import Attend, rotate_queries_and_keys, run_in_slices
 
 from torch.utils.checkpoint import checkpoint
 
@@ -129,8 +129,7 @@ class Attention(Module):
                 softmax_scale=self.scale
             )
         elif exists(self.rotary_embed):
-            q = self.rotary_embed.rotate_queries_or_keys(q)
-            k = self.rotary_embed.rotate_queries_or_keys(k)
+            q, k = rotate_queries_and_keys(self.rotary_embed, q, k)
             out = self.attend(q, k, v)
         else:
             out = self.attend(q, k, v)
@@ -244,6 +243,9 @@ class Transformer(Module):
         self.norm = RMSNorm(dim) if norm_output else nn.Identity()
 
     def forward(self, x):
+        return run_in_slices(self.process, x)
+
+    def process(self, x):
 
         for attn, ff in self.layers:
             x = attn(x) + x
