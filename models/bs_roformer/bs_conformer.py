@@ -705,6 +705,9 @@ class BSConformer(Module):
         target = target[..., :recon_audio.shape[-1]]
         target_sel = target[:, stem_ids]
 
+        if recon_audio.ndim == 3:
+            recon_audio = rearrange(recon_audio, 'b s t -> b 1 s t')
+
         loss = F.l1_loss(recon_audio, target_sel)
 
         multi_stft_resolution_loss = 0.
