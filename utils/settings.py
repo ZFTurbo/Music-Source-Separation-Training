@@ -285,6 +285,12 @@ def parse_args_inference(dict_args: Union[Dict, None]) -> argparse.Namespace:
                              " Use 'instrumental' together with --extract_instrumental."
                              " BS / Mel-Band Roformer and Conformer models don't compute the others,"
                              " which takes less memory and time")
+    parser.add_argument("--num_overlap", type=float, default=None,
+                        help="How many times every sample is processed, 1 or more. Replaces inference.num_overlap of the"
+                             " config. 2: chunks overlap by a half, 1.1: by about a tenth, which is almost twice as fast")
+    parser.add_argument("--chunk_size", type=int, default=None,
+                        help="Length of a chunk in samples. Replaces inference.chunk_size of the config"
+                             " (not used by htdemucs)")
     parser.add_argument("--disable_detailed_pbar", action='store_true', help="disable detailed progress bar")
     parser.add_argument("--force_cpu", action='store_true', help="Force the use of CPU even if CUDA is available")
     parser.add_argument("--flac_file", action='store_true', help="Output flac file instead of wav")

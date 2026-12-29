@@ -216,18 +216,17 @@ def demix(
     # Define processing parameters based on the mode
     if mode == 'demucs':
         chunk_size = config.training.samplerate * config.training.segment
-        num_overlap = config.inference.num_overlap
-        step = chunk_size // num_overlap
+        step = _get_step(chunk_size, config.inference.num_overlap)
     else:
         if 'chunk_size' in config.inference:
             chunk_size = config.inference.chunk_size
         else:
             chunk_size = config.audio.chunk_size
-        num_overlap = config.inference.num_overlap
 
-        fade_size = chunk_size // 10
-        step = chunk_size // num_overlap
+        step = _get_step(chunk_size, config.inference.num_overlap)
         border = chunk_size - step
+        # chunks that overlap by less than a tenth are crossfaded on the whole overlap
+        fade_size = min(chunk_size // 10, border) if border > 0 else chunk_size // 10
         length_init = mix.shape[-1]
         if border > 0:
             windowing_array = _getWindowingArray(chunk_size, fade_size).to(acc_device)
@@ -567,6 +566,17 @@ def _get_accumulation_device(device: Union[torch.device, str], required_bytes: f
     free, _ = torch.cuda.mem_get_info(device)
     available = free + torch.cuda.memory_reserved(device) - torch.cuda.memory_allocated(device)
     return device if required_bytes < 0.5 * available else torch.device('cpu')
+
+
+def _get_step(chunk_size: int, num_overlap: Union[int, float]) -> int:
+    """
+    Distance between the starts of two chunks, so that every sample is processed `num_overlap` times on average.
+
+    2 means that chunks overlap by a half, 1.1 that they overlap by about a tenth of their size.
+    """
+    if num_overlap < 1:
+        raise ValueError(f"num_overlap is {num_overlap}, but it can't be below 1: some samples would be skipped")
+    return int(chunk_size // num_overlap)
 
 
 def _getWindowingArray(window_size: int, fade_size: int) -> torch.Tensor:

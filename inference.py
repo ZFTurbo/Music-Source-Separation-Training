@@ -46,6 +46,17 @@ def validate_selected_instruments(
         raise ValueError(f"Unknown instruments: {unknown}. Available: {available}")
 
 
+def replace_chunk_settings(config: dict, num_overlap: float | None, chunk_size: int | None) -> None:
+    """ Replace the settings of the config that are given on the command line. """
+    if num_overlap is not None:
+        # a ConfigDict refuses to replace an integer with another type
+        if "num_overlap" in config.inference:
+            del config.inference["num_overlap"]
+        config.inference.num_overlap = num_overlap
+    if chunk_size is not None:
+        config.inference.chunk_size = chunk_size
+
+
 def run_folder(
     model: "torch.nn.Module",
     args: "argparse.Namespace",
@@ -257,6 +268,7 @@ def proc_folder(dict_args):
     # Fail on a typo in --instruments before spending time on loading the checkpoint
     if args.instruments is not None:
         validate_selected_instruments(config, args.instruments, args.extract_instrumental)
+    replace_chunk_settings(config, args.num_overlap, args.chunk_size)
     if args.start_check_point:
         checkpoint = torch.load(args.start_check_point, weights_only=False, map_location='cpu')
         load_start_checkpoint(args, model, checkpoint, type_='inference', config=config)
