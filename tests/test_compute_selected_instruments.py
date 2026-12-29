@@ -149,6 +149,18 @@ class TestSelectedModel(unittest.TestCase):
                     for name in names:
                         np.testing.assert_allclose(selected[name], everything[name], rtol=0, atol=1e-6)
 
+    def test_mixture_consistency_uses_all_instruments(self):
+        self.make_model('bs_roformer')
+        for method in ('waveform', 'stft'):
+            options = {'mix_consistency': method, 'extract_instrumental': True}
+            everything = self.separate(None, **options)
+            for names in (['piano'], ['drums', 'piano'], ['instrumental']):
+                with self.subTest(method=method, names=names):
+                    selected = self.separate(names, **options)
+                    self.assertEqual(sorted(selected), sorted(names))
+                    for name in names:
+                        np.testing.assert_allclose(selected[name], everything[name], rtol=0, atol=1e-6)
+
     def test_loralib_weights_of_the_complete_model(self):
         try:
             import loralib

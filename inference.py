@@ -247,8 +247,10 @@ def proc_folder(dict_args):
     model_load_start_time = time.time()
     torch.backends.cudnn.benchmark = True
 
-    # LoRA weights of peft are made for the complete model
-    needed_instruments = None if args.lora_checkpoint_peft else args.instruments
+    # LoRA weights of peft are made for the complete model, and mixture consistency compares
+    # the mixture with the sum of all instruments
+    needs_all_instruments = args.lora_checkpoint_peft or args.mix_consistency
+    needed_instruments = None if needs_all_instruments else args.instruments
     model, config = get_model_from_config(args.model_type, args.config_path, instruments=needed_instruments)
     if 'model_type' in config.training:
         args.model_type = config.training.model_type
