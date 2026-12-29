@@ -121,10 +121,9 @@ def run_folder(
         # Convert mono audio to expected channel format if needed
         if len(mix.shape) == 1:
             mix = np.expand_dims(mix, axis=0)
-            if "num_channels" in config.audio:
-                if config.audio["num_channels"] == 2:
-                    print("Convert mono track to stereo...")
-                    mix = np.concatenate([mix, mix], axis=0)
+            if config.audio.get("num_channels", config.training.get("channels")) == 2:
+                print("Convert mono track to stereo...")
+                mix = np.concatenate([mix, mix], axis=0)
 
         mix_orig = mix.copy()
 
