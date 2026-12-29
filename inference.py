@@ -16,7 +16,8 @@ import torch.nn as nn
 current_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(current_dir)
 
-from utils.audio_utils import normalize_audio, denormalize_audio, draw_spectrogram, apply_mixture_consistency
+from utils.audio_utils import normalize_audio, denormalize_audio, draw_spectrogram, apply_mixture_consistency, \
+    mono_to_stereo
 from utils.settings import get_model_from_config, parse_args_inference
 from utils.model_utils import bigshifts_wrapper
 from utils.model_utils import prefer_target_instrument, apply_tta, load_start_checkpoint, compile_model, half_model
@@ -122,10 +123,9 @@ def run_folder(
 
         # Convert mono audio to expected channel format if needed
         if len(mix.shape) == 1:
-            mix = np.expand_dims(mix, axis=0)
-            if config.audio.get("num_channels", config.training.get("channels")) == 2:
+            mix = mono_to_stereo(np.expand_dims(mix, axis=0), config)
+            if mix.shape[0] == 2:
                 print("Convert mono track to stereo...")
-                mix = np.concatenate([mix, mix], axis=0)
 
         mix_orig = mix.copy()
 
