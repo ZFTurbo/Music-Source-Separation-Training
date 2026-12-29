@@ -89,6 +89,8 @@ To save only some of the stems, add `--instruments`, e.g. `--instruments vocals 
 All inference parameters are [here](https://github.com/ZFTurbo/Music-Source-Separation-Training/blob/main/utils/settings.py#L130).
 Convert models to ONNX and TensorRT formats [here](https://github.com/ZFTurbo/MSS_ONNX_TensorRT).
 
+To get only one instrument, for example the piano, on a computer without an NVIDIA GPU, look here: [Extract one instrument](docs/extract_one_instrument.md)
+
 ## Useful notes
 
 * All batch sizes in config are adjusted to use with single NVIDIA A6000 48GB. If you have less memory please adjust correspodningly in model config `training.batch_size` and `training.gradient_accumulation_steps`.
