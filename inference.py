@@ -25,6 +25,10 @@ import warnings
 
 warnings.filterwarnings("ignore")
 
+# The other models are not tested on Intel GPUs, and stay on CPU. Mel-Band models even make the driver restart
+# (Arc integrated graphics, PyTorch 2.15, Windows)
+INTEL_GPU_MODELS = ("bs_roformer",)
+
 
 def validate_selected_instruments(
     config: dict,
@@ -231,6 +235,9 @@ def proc_folder(dict_args):
     elif torch.cuda.is_available():
         print('CUDA is available, use --force_cpu to disable it.')
         device = f'cuda:{args.device_ids[0]}' if isinstance(args.device_ids, list) else f'cuda:{args.device_ids}'
+    elif args.model_type in INTEL_GPU_MODELS and torch.xpu.is_available():
+        print('An Intel GPU is available, use --force_cpu to disable it.')
+        device = "xpu"
     elif torch.backends.mps.is_available():
         device = "mps"
 
@@ -268,7 +275,7 @@ def proc_folder(dict_args):
     model = model.to(device)
 
     if args.compile:
-        if isinstance(model, nn.DataParallel) or device in ("cpu", "mps"):
+        if isinstance(model, nn.DataParallel) or device in ("cpu", "mps", "xpu"):
             print('Warning: --compile is supported only for single CUDA GPU, ignore it')
         else:
             model = compile_model(model.eval())

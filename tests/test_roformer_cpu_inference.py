@@ -3,7 +3,7 @@ import torch
 from rotary_embedding_torch import RotaryEmbedding
 
 from models.bs_roformer import BSConformer, BSRoformer, MelBandConformer, MelBandRoformer
-from models.bs_roformer import bs_conformer, bs_roformer, mel_band_conformer, mel_band_roformer
+from models.bs_roformer import attend, bs_conformer, bs_roformer, mel_band_conformer, mel_band_roformer
 from models.bs_roformer.attend import rotate_queries_and_keys, run_in_slices
 
 
@@ -62,6 +62,20 @@ def test_slices():
     assert shapes == [10]
 
 
+def test_slices_depend_on_the_device(monkeypatch):
+    shapes = []
+
+    def fn(t):
+        shapes.append(len(t))
+        return t
+
+    monkeypatch.setitem(attend.SLICE_POSITIONS, 'cpu', 28)
+    with torch.no_grad():
+        run_in_slices(fn, torch.zeros(10, 7, 3))
+        run_in_slices(fn, torch.zeros(10, 7, 3, device='meta'))  # any other device
+    assert shapes == [4, 4, 2, 10]
+
+
 @pytest.mark.parametrize('model_class, module, options', [
     (BSRoformer, bs_roformer, {}),
     (BSRoformer, bs_roformer, {'linear_transformer_depth': 1}),
@@ -94,3 +108,15 @@ def test_models_give_the_same_sound(monkeypatch, model_class, module, options):
         expected = model(audio)
     torch.testing.assert_close(result, expected, rtol=0, atol=1e-5)
     assert expected.abs().max() > 1e-2
+
+
+@pytest.mark.skipif(not torch.xpu.is_available(), reason='needs an Intel GPU')
+def test_same_sound_on_an_intel_gpu(monkeypatch):
+    monkeypatch.setitem(attend.SLICE_POSITIONS, 'xpu', 100)
+    torch.manual_seed(0)
+    model = BSRoformer(dim=16, depth=2, stereo=True, num_stems=2, dim_head=8, heads=2).eval()
+    audio = torch.randn(1, 2, 16384)
+    with torch.no_grad():
+        expected = model(audio)
+        result = model.to('xpu')(audio.to('xpu')).cpu()
+    torch.testing.assert_close(result, expected, rtol=0, atol=1e-4)
