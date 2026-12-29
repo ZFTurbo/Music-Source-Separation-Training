@@ -21,7 +21,7 @@ augmentations:
   mp3_compression_on_mixture: 0.01
   mp3_compression_on_mixture_bitrate_min: 32
   mp3_compression_on_mixture_bitrate_max: 320
-  mp3_compression_on_mixture_backend: "lameenc"
+  mp3_compression_on_mixture_backend: "fast-mp3-augment"
 
   # Random chunk sizes (be careful with GPU memory)
   chunk_size_augm: true
@@ -35,7 +35,7 @@ augmentations:
     mp3_compression: 0.01
     mp3_compression_min_bitrate: 32
     mp3_compression_max_bitrate: 320
-    mp3_compression_backend: "lameenc"
+    mp3_compression_backend: "fast-mp3-augment"
 
     # pedalboard reverb block
     pedalboard_reverb: 0.01

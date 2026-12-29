@@ -43,8 +43,9 @@ sageattention = ["sageattention ; platform_system == 'Linux' and platform_machin
 scheduler = ["transformers"]
 stream = ["keyboard", "pyaudio; python_version < '3.14'"]
 train = [
-  "audiomentations",
+  "audiomentations>=0.42.0",
   "auraloss",
+  "fast-mp3-augment",
   "pedalboard",
   "torch-l1-snr>=0.1.2",
   "torch-log-wmse>=0.3.1",

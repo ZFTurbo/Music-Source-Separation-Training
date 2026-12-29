@@ -30,6 +30,14 @@ warnings.filterwarnings("ignore")
 import argparse
 
 
+def get_mp3_backend(backend):
+    """
+    Older configs ask for "lameenc". It delays the audio, so the mixture gets out of sync with the stems,
+    and audiomentations >= 0.42 rejects it. "fast-mp3-augment" uses the same encoder without the delay.
+    """
+    return 'fast-mp3-augment' if backend == 'lameenc' else backend
+
+
 def music_collate_fn(batch, min_size=1 * 44100, max_size=30 * 44100):
     """
     batch: list of elements from Dataset.__getitem__
@@ -262,6 +270,8 @@ class MSSDataset(torch.utils.data.Dataset):
             if config['augmentations'].enable is True:
                 if self.verbose and should_print:
                     print('Use augmentation for training')
+                    if 'lameenc' in str(config['augmentations']):
+                        print('MP3 backend "lameenc" is not supported anymore, "fast-mp3-augment" is used instead')
                 self.aug = True
         else:
             if self.verbose and should_print:
@@ -340,7 +350,7 @@ class MSSDataset(torch.utils.data.Dataset):
                 apply_aug = AU.Mp3Compression(
                     min_bitrate=self.config['augmentations']['mp3_compression_on_mixture_bitrate_min'],
                     max_bitrate=self.config['augmentations']['mp3_compression_on_mixture_bitrate_max'],
-                    backend=self.config['augmentations']['mp3_compression_on_mixture_backend'],
+                    backend=get_mp3_backend(self.config['augmentations']['mp3_compression_on_mixture_backend']),
                     p=self.config['augmentations']['mp3_compression_on_mixture']
                 )
                 mix_conv = mix.cpu().numpy().astype(np.float32)
@@ -1165,7 +1175,7 @@ class MSSDataset(torch.utils.data.Dataset):
                     apply_aug = AU.Mp3Compression(
                         min_bitrate=augs['mp3_compression_min_bitrate'],
                         max_bitrate=augs['mp3_compression_max_bitrate'],
-                        backend=augs['mp3_compression_backend'],
+                        backend=get_mp3_backend(augs['mp3_compression_backend']),
                         p=1.0
                     )
                     source = apply_aug(samples=source, sample_rate=44100)
