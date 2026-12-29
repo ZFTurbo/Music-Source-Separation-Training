@@ -28,6 +28,7 @@ For example:
 python tests/test.py --check_train \
 --config_path config.yaml \
 --model_type scnet \
+--start_check_point /path/to/model.ckpt \
 --data_path /path/to/data \
 --valid_path /path/to/valid 
 ```
@@ -97,8 +98,6 @@ The script accepts the following arguments:
     
 *   `--extract_instrumental`: Invert vocals to obtain instrumental output if available.
     
-*   `--instruments`: Save only these stems, e.g. `--instruments vocals drums`. Default is all stems.
-    
 *   `--disable_detailed_pbar`: Disable the detailed progress bar.
     
 *   `--force_cpu`: Force the use of the CPU, even if CUDA is available.
@@ -144,9 +143,9 @@ This command validates the setup by:
 *   Enabling test-time augmentation and using MSE loss.
     
 
-Additional Script: `admin_test.py`
-----------------------------------
+Additional Script: `tests/admin_test.py`
+----------------------------------------
 
-The `admin_test.py` script provides a way to verify the functionality of all configurations and models without specifying model weights or datasets. By default, it performs validation and inference. The configurations and corresponding parameters can be modified using the `MODEL_CONFIGS` variable in the script.
+The `tests/admin_test.py` script provides a way to verify the functionality of all configurations and models without specifying model weights or datasets. By default, it performs validation and inference. The configurations and corresponding parameters can be modified using the `MODEL_CONFIGS` variable in the script.
 
 This script is useful for bulk testing and ensuring that multiple configurations are correctly set up. It can help identify potential issues with configurations or models before proceeding to detailed testing with `tests/test.py` or full-scale training.
