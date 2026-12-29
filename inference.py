@@ -18,7 +18,7 @@ sys.path.append(current_dir)
 
 from utils.audio_utils import normalize_audio, denormalize_audio, draw_spectrogram, apply_mixture_consistency, \
     mono_to_stereo
-from utils.settings import get_model_from_config, parse_args_inference
+from utils.settings import get_model_from_config, get_subtracted_instrument, parse_args_inference
 from utils.model_utils import bigshifts_wrapper
 from utils.model_utils import prefer_target_instrument, apply_tta, load_start_checkpoint, compile_model, half_model
 
@@ -173,7 +173,7 @@ def run_folder(
 
         # Extract instrumental track if requested
         if args.extract_instrumental:
-            instr = "vocals" if "vocals" in instruments else instruments[0]
+            instr = get_subtracted_instrument(instruments)
             waveforms_orig["instrumental"] = mix_orig - waveforms_orig[instr]
             if "instrumental" not in instruments:
                 instruments.append("instrumental")
@@ -247,7 +247,11 @@ def proc_folder(dict_args):
     model_load_start_time = time.time()
     torch.backends.cudnn.benchmark = True
 
-    model, config = get_model_from_config(args.model_type, args.config_path)
+    # LoRA weights of peft are made for the complete model, and mixture consistency compares
+    # the mixture with the sum of all instruments
+    needs_all_instruments = args.lora_checkpoint_peft or args.mix_consistency
+    needed_instruments = None if needs_all_instruments else args.instruments
+    model, config = get_model_from_config(args.model_type, args.config_path, instruments=needed_instruments)
     if 'model_type' in config.training:
         args.model_type = config.training.model_type
     # Fail on a typo in --instruments before spending time on loading the checkpoint
@@ -256,6 +260,7 @@ def proc_folder(dict_args):
     if args.start_check_point:
         checkpoint = torch.load(args.start_check_point, weights_only=False, map_location='cpu')
         load_start_checkpoint(args, model, checkpoint, type_='inference', config=config)
+        del checkpoint  # the weights are in the model now, don't keep them twice during the separation
     if args.lora_checkpoint_peft:
         from peft import PeftModel
         model = PeftModel.from_pretrained(model, args.lora_checkpoint_peft)

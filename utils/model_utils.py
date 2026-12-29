@@ -135,26 +135,36 @@ def bigshifts_wrapper(
 
     if isinstance(mix, torch.Tensor):
         mix = mix.detach().cpu().numpy()
+    mix = np.ascontiguousarray(mix)  # torch can't read a reversed view
 
     shift_in_samples = mix.shape[1] // bigshifts
     shifts = [x * shift_in_samples for x in range(bigshifts)]
-    results = []
+    results = {}
 
     if pbar and should_print:
         shifts_iterator = tqdm(shifts, desc="BigShifts passes...", leave=False)
     else:
         shifts_iterator = shifts
 
+    # with many instruments the results of a song take several GB: add them up instead of keeping every
+    # pass, and don't copy them when there is no shift
     for shift in shifts_iterator:
-        shifted_mix = np.concatenate((mix[:, -shift:], mix[:, :-shift]), axis=-1)
+        shifted_mix = np.concatenate((mix[:, -shift:], mix[:, :-shift]), axis=-1) if shift else mix
         sources = demix(config, model, shifted_mix, device, model_type, pbar)
 
-        results.append({
-            k: np.concatenate((v[..., shift:], v[..., :shift]), axis=-1)
-            for k, v in sources.items()
-        })
+        for k, v in sources.items():
+            if shift:
+                v = np.concatenate((v[..., shift:], v[..., :shift]), axis=-1)
+            if k in results:
+                results[k] += v
+            else:
+                results[k] = v
 
-    return {k: np.mean([r[k] for r in results], axis=0) for k in results[0]}
+    if bigshifts > 1:
+        for v in results.values():
+            v /= bigshifts
+
+    return results
 
 
 def demix(
