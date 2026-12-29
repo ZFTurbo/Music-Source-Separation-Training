@@ -149,6 +149,15 @@ class TestSelectedModel(unittest.TestCase):
                     for name in names:
                         np.testing.assert_allclose(selected[name], everything[name], rtol=0, atol=1e-6)
 
+    def test_instruments_to_remove_first_are_computed_too(self):
+        self.make_model('bs_roformer')
+        removed = {'remove_first': ['vocals', 'drums']}
+        everything = self.separate(None, **removed)
+        selected = self.separate(['piano'], **removed)
+        self.assertEqual(list(selected), ['piano'])
+        np.testing.assert_allclose(selected['piano'], everything['piano'], rtol=0, atol=1e-6)
+        self.assertGreater(np.abs(selected['piano'] - self.separate(['piano'])['piano']).max(), 1e-4)
+
     def test_loralib_weights_of_the_complete_model(self):
         try:
             import loralib

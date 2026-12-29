@@ -285,6 +285,10 @@ def parse_args_inference(dict_args: Union[Dict, None]) -> argparse.Namespace:
                              " Use 'instrumental' together with --extract_instrumental."
                              " BS / Mel-Band Roformer and Conformer models don't compute the others,"
                              " which takes less memory and time")
+    parser.add_argument("--remove_first", nargs='+', type=str, default=None,
+                        help="Separate these stems first and remove them from the mixture, then separate the other ones"
+                             " from what is left, e.g. --instruments piano --remove_first vocals drums bass. Doubles the"
+                             " runtime, but less of the removed stems is left in the other ones")
     parser.add_argument("--disable_detailed_pbar", action='store_true', help="disable detailed progress bar")
     parser.add_argument("--force_cpu", action='store_true', help="Force the use of CPU even if CUDA is available")
     parser.add_argument("--flac_file", action='store_true', help="Output flac file instead of wav")
