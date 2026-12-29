@@ -176,7 +176,7 @@ def run_folder(
             estimates = waveforms_orig[instr]
 
             peak: float = float(np.abs(estimates).max())
-            if peak <= 1.0 and args.pcm_type != 'FLOAT':
+            if peak <= 1.0 and args.flac_file:
                 codec = "flac"
             else:
                 codec = "wav"
