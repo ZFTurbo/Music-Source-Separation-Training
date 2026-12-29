@@ -16,7 +16,7 @@ import torch.nn as nn
 current_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(current_dir)
 
-from utils.audio_utils import normalize_audio, denormalize_audio, draw_spectrogram
+from utils.audio_utils import normalize_audio, denormalize_audio, draw_spectrogram, apply_mixture_consistency
 from utils.settings import get_model_from_config, parse_args_inference
 from utils.model_utils import bigshifts_wrapper
 from utils.model_utils import prefer_target_instrument, apply_tta, load_start_checkpoint, compile_model, half_model
@@ -86,6 +86,8 @@ def run_folder(
     sample_rate: int = getattr(config.audio, "sample_rate", 44100)
 
     print(f"Total files found: {len(mixture_paths)}. Using sample rate: {sample_rate}")
+    if args.mix_consistency:
+        print(f'Applying post-processing mixture consistency: type={args.mix_consistency}')
 
     instruments: list[str] = prefer_target_instrument(config)[:]
     if selected_instruments is None:
@@ -162,6 +164,13 @@ def run_folder(
             if config.inference["normalize"] is True:
                 for key in waveforms_orig:
                     waveforms_orig[key] = denormalize_audio(waveforms_orig[key], norm_params)
+
+        if args.mix_consistency:
+            waveforms_orig = apply_mixture_consistency(
+                waveforms_orig, mix_orig, method=args.mix_consistency,
+                sample_rate=sample_rate,
+                n_fft=2048, hop_length=512, device=device,
+            )
 
         # Extract instrumental track if requested
         if args.extract_instrumental:
