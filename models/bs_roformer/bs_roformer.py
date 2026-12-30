@@ -1,4 +1,5 @@
 from functools import partial
+from typing import NamedTuple
 
 import torch
 from torch import nn, einsum, tensor, Tensor
@@ -361,6 +362,14 @@ DEFAULT_FREQS_PER_BANDS = (
 )
 
 
+class BSRoformerFeatures(NamedTuple):
+    """Shared output and synthesis inputs for one batch of audio chunks."""
+    features: Tensor
+    spectrum: Tensor
+    window: Tensor
+    length: int
+
+
 class BSRoformer(Module):
 
     @beartype
@@ -505,15 +514,10 @@ class BSRoformer(Module):
             normalized=multi_stft_normalized
         )
 
-    def forward(
-            self,
-            raw_audio,
-            target=None,
-            active_stem_ids=None,
-            return_loss_breakdown=False
-    ):
+    def encode(self, raw_audio: Tensor) -> BSRoformerFeatures:
         """
-        einops
+        Compute the shared features once for repeated stem requests on the same audio.
+        The caller owns the result. Keep it only while the input and model are unchanged.
 
         b - batch
         f - freq
@@ -614,14 +618,18 @@ class BSRoformer(Module):
             if self.skip_connection:
                 store[i] = x
 
-        x = self.final_norm(x)
+        return BSRoformerFeatures(self.final_norm(x), stft_repr, stft_window, raw_audio.shape[-1])
+
+    def decode(self, encoded: BSRoformerFeatures, active_stem_ids=None) -> Tensor:
+        """Apply the requested heads in order and reconstruct [batch, stems, channels, samples]."""
+        x, stft_repr, stft_window, length = encoded
+        device = stft_repr.device
+        x_is_mps = device.type == "mps"
 
         if active_stem_ids is None:
             heads = self.mask_estimators
-            stem_ids = list(range(len(self.mask_estimators)))
         else:
             heads = [self.mask_estimators[i] for i in active_stem_ids]
-            stem_ids = active_stem_ids
 
         num_stems = len(heads)
 
@@ -651,26 +659,36 @@ class BSRoformer(Module):
             stft_repr[:, 0] = 0.
 
         try:
-            recon_audio = torch.istft(stft_repr, **self.stft_kwargs, window=stft_window, return_complex=False, length=raw_audio.shape[-1])
+            recon_audio = torch.istft(stft_repr, **self.stft_kwargs, window=stft_window, return_complex=False, length=length)
         except:
             recon_audio = torch.istft(
                 stft_repr.cpu() if x_is_mps else stft_repr,
                 **self.stft_kwargs,
                 window=stft_window.cpu() if x_is_mps else stft_window,
                 return_complex=False,
-                length=raw_audio.shape[-1]
+                length=length
             ).to(device)
 
-        recon_audio = rearrange(
+        return rearrange(
             recon_audio,
             '(b n s) t -> b n s t',
             s=self.audio_channels,
             n=num_stems
         )
 
+    def forward(
+            self,
+            raw_audio,
+            target=None,
+            active_stem_ids=None,
+            return_loss_breakdown=False
+    ):
+        recon_audio = self.decode(self.encode(raw_audio), active_stem_ids)
         if not exists(target):
             return recon_audio
 
+        device = raw_audio.device
+        stem_ids = list(range(len(self.mask_estimators))) if active_stem_ids is None else active_stem_ids
         if target.ndim == 2:
             target = rearrange(target, '... t -> ... 1 t')
 

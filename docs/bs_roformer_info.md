@@ -1,4 +1,26 @@
-### Batch sizes for BSRoformer 
+### Reuse a chunk for later stem requests
+
+When the stems are known together, a single `model(audio, active_stem_ids=[0, 2])`
+already shares the transformer work. For interactive use, a loaded `BSRoformer`
+can also keep the shared result between requests.
+
+```python
+model.eval()
+with torch.inference_mode():
+    chunk = model.encode(audio)
+    first = model.decode(chunk, active_stem_ids=[0])
+    # Later, without running the transformer again
+    another = model.decode(chunk, active_stem_ids=[2])
+    del chunk
+```
+
+Indices refer to the heads of the loaded model, in its configured order.
+Each result has shape `[batch, requested stems, channels, samples]`.
+The caller controls the lifetime of the features, spectrum and synthesis
+window. They occupy device memory until released. Keep only the chunks you
+need and encode again if the audio, model, precision or device changes.
+
+### Batch sizes for BSRoformer
 
 You can use table below to choose BS Roformer `batch_size` parameter for training based on your GPUs. Batch size values provided for single GPU. If you have several GPUs you need to multiply value on number of GPUs. 
 
