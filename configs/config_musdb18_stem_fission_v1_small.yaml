@@ -1,0 +1,66 @@
+# Official Stem Fission v1-Small, 4 stems (https://github.com/facebookresearch/stem-fission).
+# Weights and settings: docs/stem_fission.md
+
+audio:
+  chunk_size: 352800        # 8 s: the released models always work on 8 s chunks
+  hop_length: 441
+  n_fft: 2048
+  num_channels: 2
+  sample_rate: 44100
+  min_mean_abs: 0.001
+
+model:
+  stems: [vocals, drums, bass, other]   # same as training.instruments
+  separators:
+  - stems: [drums, bass, other, vocals]   # order of the network outputs, don't change it
+    checkpoint: pretrained/stem_fission/stem-fission-v1-Small-separator-967e9642.pt
+  encoder_checkpoint: pretrained/stem_fission/stem-fission-v1-Small-encoder-da2aaa09.pt  # frozen, never saved in checkpoints
+  encoder_dim: 1024
+  encoder_depth: 24
+  dim: 384
+  heads: 6
+  bands: 128
+  spectral_dim: 128
+  spectral_heads: 4
+  strides: [1, 2, 4, 8, 8, 4, 2, 1]
+  conv_kernel: 9
+  value_gain: true
+  # training loss: waveform L1 + multi-resolution complex STFT L1 (chosen here, the authors did not release theirs)
+  multi_stft_resolution_loss_weight: 1.0
+  multi_stft_resolutions_window_sizes: [4096, 2048, 1024, 512, 256]
+  multi_stft_hop_size: 147
+  use_torch_checkpoint: true    # much less memory in training, slower
+  checkpoint_chunks: 8          # more: less memory in training
+
+training:
+  batch_size: 1
+  gradient_accumulation_steps: 8
+  grad_clip: 1.0
+  instruments:
+  - vocals
+  - drums
+  - bass
+  - other
+  target_instrument: null
+  lr: 1.0e-05
+  optimizer: adamw
+  num_epochs: 1000
+  num_steps: 1000
+  patience: 2
+  reduce_factor: 0.95
+  q: 0.95
+  coarse_loss_clip: true
+  ema_momentum: 0.999
+  other_fix: false
+  use_amp: true
+  amp_dtype: bfloat16           # the released precision
+
+augmentations:
+  enable: true
+  loudness: true
+  loudness_min: 0.5
+  loudness_max: 1.5
+
+inference:
+  batch_size: 1
+  num_overlap: 2            # quality "medium" of the official code (its default for v1-Small), 4: "highest"

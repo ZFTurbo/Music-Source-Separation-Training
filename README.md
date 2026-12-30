@@ -31,6 +31,7 @@ Available models for training:
 * DBS - Dynamic-Band-Splitting  [[Paper](https://arxiv.org/pdf/2610.14993), [Repository](https://github.com/JusperLee/Dynamic-Band-Splitting)] Key: `dbs_bsrnn`, `dbs_mel_roformer`, `dbs_bs_roformer`.
 * VitMel_RoFormer [[Repository](https://github.com/qiuqiangkong/music_source_separation)] Key: `vit_mel_roformer`.
 * DeFormer, 12 stems [[Paper](https://arxiv.org/abs/2612.27220), [Repository](https://github.com/facebookresearch/DeFormer), [Weights](https://huggingface.co/facebook/DeFormer), [Docs](docs/deformer.md)] Key: `deformer`. **Non-commercial:** its code in `models/deformer` and the weights are CC-BY-NC 4.0.
+* Stem Fission, official networks and weights [[Paper](https://arxiv.org/abs/2612.27694), [Repository](https://github.com/facebookresearch/stem-fission), [Weights](https://huggingface.co/facebook/stem-fission), [Docs](docs/stem_fission.md)] Key: `stem_fission`.
 * Stem Fission (unofficial re-implementation) [[Paper](https://arxiv.org/abs/2612.27694), [PupuM2D encoder weights](https://huggingface.co/spellbrush/PupuM2D), [Docs](docs/stem_fission_unofficial.md)] Key: `stem_fission_unofficial`.
 * SC-Former Fission (SC-Former with Stem Fission-style PupuM2D conditioning, not from the paper) [[Docs](docs/sc_former_fission.md)] Key: `sc_former_fission`.
 * DR-RoFormer (Dual-Rate RoFormer, vocals) [[Paper](https://doi.org/10.5281/zenodo.24891525), [Repository](https://github.com/orenegaillard/DR-RoFormer), [Docs](docs/dr_roformer.md)] Key: `dr_roformer`.

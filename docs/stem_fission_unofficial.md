@@ -7,7 +7,8 @@ Unofficial re-implementation of **Stem Fission: Source Separation Using Pre-lear
 
 This implementation follows the paper text and was written before the authors released their
 [code](https://github.com/facebookresearch/stem-fission) and [weights](https://huggingface.co/facebook/stem-fission).
-The architecture differs in details, so the official weights do not load into this model.
+The architecture differs in details, so the official weights do not load into this model. To use them, see
+[Stem Fission](stem_fission.md).
 Where the paper does not specify a detail, the choice made here is marked `ASSUMPTION` in the
 source and listed in [Implementation choices](#implementation-choices-not-specified-in-the-paper).
 
