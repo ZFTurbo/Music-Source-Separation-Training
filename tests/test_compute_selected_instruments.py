@@ -149,6 +149,25 @@ class TestSelectedModel(unittest.TestCase):
                     for name in names:
                         np.testing.assert_allclose(selected[name], everything[name], rtol=0, atol=1e-6)
 
+    def test_selected_inference_maps_weights_and_supports_legacy_checkpoints(self):
+        model = self.make_model('bs_roformer')
+        with patch.object(torch, 'load', wraps=torch.load) as load:
+            complete = self.separate(None)
+            self.assertNotIn('mmap', load.call_args.kwargs)
+            selected = self.separate(['piano'])
+            self.assertTrue(load.call_args.kwargs['mmap'])
+        np.testing.assert_allclose(selected['piano'], complete['piano'], rtol=0, atol=1e-6)
+
+        torch.save(model.state_dict(), self.checkpoint_path, _use_new_zipfile_serialization=False)
+        legacy = self.separate(['piano'])
+        np.testing.assert_array_equal(legacy['piano'], selected['piano'])
+
+    def test_checkpoint_errors_are_not_retried(self):
+        with patch.object(torch, 'load', side_effect=RuntimeError('invalid archive')) as load:
+            with self.assertRaisesRegex(RuntimeError, 'invalid archive'):
+                inference.load_inference_checkpoint('broken.ckpt', selected_masks=True)
+            load.assert_called_once()
+
     def test_mixture_consistency_uses_all_instruments(self):
         self.make_model('bs_roformer')
         for method in ('waveform', 'stft'):

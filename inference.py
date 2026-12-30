@@ -18,7 +18,7 @@ sys.path.append(current_dir)
 
 from utils.audio_utils import normalize_audio, denormalize_audio, draw_spectrogram, apply_mixture_consistency, \
     mono_to_stereo, silence_inaudible_parts
-from utils.settings import get_model_from_config, get_subtracted_instrument, parse_args_inference
+from utils.settings import SEPARATE_MASK_MODELS, get_model_from_config, get_subtracted_instrument, parse_args_inference
 from utils.model_utils import bigshifts_wrapper
 from utils.model_utils import prefer_target_instrument, apply_tta, load_start_checkpoint, compile_model, half_model
 
@@ -248,6 +248,19 @@ def format_filename(template, **kwargs):
     *dirnames, fname = result.split("/")
     return dirnames, fname
 
+
+def load_inference_checkpoint(path, *, selected_masks=False):
+    """Defer reading unused mask weights until the selection hook has filtered the state dict."""
+    if selected_masks and isinstance(path, (str, os.PathLike)):
+        try:
+            return torch.load(path, weights_only=False, map_location='cpu', mmap=True)
+        except RuntimeError as error:
+            # Older torch.save files cannot be mapped. Do not retry deserialization errors.
+            if not str(error).startswith(('mmap can only be used with files saved with', 'unable to mmap')):
+                raise
+    return torch.load(path, weights_only=False, map_location='cpu')
+
+
 def proc_folder(dict_args):
     args = parse_args_inference(dict_args)
     device = "cpu"
@@ -279,7 +292,10 @@ def proc_folder(dict_args):
         validate_selected_instruments(config, args.instruments, args.extract_instrumental)
     replace_chunk_settings(config, args.num_overlap, args.chunk_size)
     if args.start_check_point:
-        checkpoint = torch.load(args.start_check_point, weights_only=False, map_location='cpu')
+        checkpoint = load_inference_checkpoint(
+            args.start_check_point,
+            selected_masks=bool(needed_instruments) and args.model_type in SEPARATE_MASK_MODELS,
+        )
         load_start_checkpoint(args, model, checkpoint, type_='inference', config=config)
         del checkpoint  # the weights are in the model now, don't keep them twice during the separation
     if args.lora_checkpoint_peft:
