@@ -1,3 +1,4 @@
+from itertools import groupby
 from functools import partial
 
 import torch
@@ -256,15 +257,44 @@ class Transformer(Module):
 
 # bandsplit module
 
+def _band_groups(widths):
+    """Consecutive equal widths can share a matrix operation without reordering bins."""
+    return tuple((width, len(list(group))) for width, group in groupby(widths))
+
+
+def _can_group(module, x):
+    if (module.training or torch.is_grad_enabled() or x.dtype != torch.float32
+            or torch.is_autocast_enabled(x.device.type)):
+        return False
+    # Calling baddbmm directly would bypass e.g. LoRA layers and child hooks.
+    for child in module.modules():
+        if child is module:
+            continue
+        if (type(child) not in (ModuleList, nn.Sequential, RMSNorm, nn.Linear, nn.Tanh, nn.GLU)
+                or (type(child) is nn.Linear and child.bias is None)
+                or child._forward_hooks or child._forward_pre_hooks):
+            return False
+    return True
+
+
+def _band_linear(x, layers):
+    """One independent linear map per band, with x shaped [bands, batch * time, features]."""
+    weight = torch.stack([layer.weight for layer in layers])
+    bias = torch.stack([layer.bias for layer in layers])
+    return torch.baddbmm(bias.unsqueeze(1), x, weight.transpose(1, 2))
+
+
 class BandSplit(Module):
     @beartype
     def __init__(
             self,
             dim,
-            dim_inputs: Tuple[int, ...]
+            dim_inputs: Tuple[int, ...],
+            grouped_bands: bool = False
     ):
         super().__init__()
         self.dim_inputs = dim_inputs
+        self.groups = _band_groups(dim_inputs) if grouped_bands else None
         self.to_features = ModuleList([])
 
         for dim_in in dim_inputs:
@@ -275,7 +305,23 @@ class BandSplit(Module):
 
             self.to_features.append(net)
 
+    def _grouped_forward(self, x):
+        layers = iter(self.to_features)
+        outputs = []
+        start = 0
+        for width, count in self.groups:
+            group = [next(layers) for _ in range(count)]
+            values = x[..., start:start + width * count].reshape(-1, count, width)
+            start += width * count
+            gamma = torch.stack([layer[0].gamma for layer in group])
+            normalized = F.normalize(values, dim=-1) * group[0][0].scale * gamma
+            projected = _band_linear(normalized.transpose(0, 1), [layer[1] for layer in group])
+            outputs.append(projected.transpose(0, 1))
+        return torch.cat(outputs, dim=1).reshape(*x.shape[:-1], len(self.dim_inputs), -1)
+
     def forward(self, x):
+        if self.groups and _can_group(self, x):
+            return self._grouped_forward(x)
         x = x.split(self.dim_inputs, dim=-1)
 
         outs = []
@@ -318,10 +364,12 @@ class MaskEstimator(Module):
             dim,
             dim_inputs: Tuple[int, ...],
             depth,
-            mlp_expansion_factor=4
+            mlp_expansion_factor=4,
+            grouped_bands: bool = False
     ):
         super().__init__()
         self.dim_inputs = dim_inputs
+        self.groups = _band_groups(dim_inputs) if grouped_bands and depth == 2 else None
         self.to_freqs = ModuleList([])
         dim_hidden = dim * mlp_expansion_factor
 
@@ -335,7 +383,22 @@ class MaskEstimator(Module):
 
             self.to_freqs.append(mlp)
 
+    def _grouped_forward(self, x):
+        bands = x.reshape(-1, *x.shape[-2:]).transpose(0, 1)
+        layers = iter(self.to_freqs)
+        outputs = []
+        start = 0
+        for _, count in self.groups:
+            group = [next(layers)[0] for _ in range(count)]
+            hidden = _band_linear(bands[start:start + count], [mlp[0] for mlp in group]).tanh_()
+            start += count
+            pair = _band_linear(hidden, [mlp[2] for mlp in group])
+            outputs.append(F.glu(pair, dim=-1).transpose(0, 1).flatten(1))
+        return torch.cat(outputs, dim=1).reshape(*x.shape[:-2], -1)
+
     def forward(self, x):
+        if self.groups and _can_group(self, x):
+            return self._grouped_forward(x)
         x = x.unbind(dim=-2)
 
         outs = []
@@ -399,6 +462,7 @@ class BSRoformer(Module):
             use_torch_checkpoint=False,
             skip_connection=False,
             use_pope: bool = False,
+            grouped_bands: bool = False,
     ):
         super().__init__()
 
@@ -474,7 +538,8 @@ class BSRoformer(Module):
 
         self.band_split = BandSplit(
             dim=dim,
-            dim_inputs=freqs_per_bands_with_complex
+            dim_inputs=freqs_per_bands_with_complex,
+            grouped_bands=grouped_bands,
         )
 
         self.mask_estimators = nn.ModuleList([])
@@ -485,6 +550,7 @@ class BSRoformer(Module):
                 dim_inputs=freqs_per_bands_with_complex,
                 depth=mask_estimator_depth,
                 mlp_expansion_factor=mlp_expansion_factor,
+                grouped_bands=grouped_bands,
             )
 
             self.mask_estimators.append(mask_estimator)

@@ -145,3 +145,20 @@ training:
   use_amp: true # enable or disable usage of mixed precision (float16) - usually it must be true
   amp_dtype: float16 # optional: float16 (default, uses GradScaler) or bfloat16 (no GradScaler, more stable on Ampere and newer GPUs)
 ```
+
+### Grouped projections for inference
+
+Set `grouped_bands: true` in the `model` section of a `bs_roformer` config to try
+batched projections for adjacent frequency bands of the same width. This is
+off by default. Each band keeps its own weights and its original frequency
+position. Weights are stacked from the current layers on each call, so the
+checkpoint format stays the same.
+
+Use `model.eval()` with gradients and autocast disabled and FP32 inputs.
+The mask optimization needs a two-layer mask estimator. Other mask depths
+still use the ordinary mask path. Training and models with adapted linear
+layers keep the original operations in the affected modules.
+
+Batched matrix multiplication can change floating-point rounding. Benchmark
+with the intended device, chunk size and batch size. Weight stacking uses
+temporary memory and may outweigh the savings for small groups.
