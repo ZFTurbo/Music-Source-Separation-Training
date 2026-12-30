@@ -318,6 +318,9 @@ def parse_args_inference(dict_args: Union[Dict, None]) -> argparse.Namespace:
         args = argparse.Namespace(**args_dict)
     else:
         args = parser.parse_args()
+    # a negative number would silence everything, also what is louder than the mixture
+    if args.silence_threshold is not None and not args.silence_threshold > 0:
+        raise ValueError(f"--silence_threshold must be greater than 0, e.g. 35, got {args.silence_threshold}")
     args.pcm_type = validate_sndfile_subtype(args)
 
     return args

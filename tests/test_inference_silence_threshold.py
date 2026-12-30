@@ -104,6 +104,15 @@ class TestInferenceSilenceThreshold(unittest.TestCase):
         with patch.object(sys, 'argv', ['inference.py']):
             self.assertIsNone(parse_args_inference(None).silence_threshold)
 
+    def test_threshold_must_be_positive(self):
+        for value in ('-35', '0', 'nan'):
+            with self.subTest(value=value):
+                with patch.object(sys, 'argv', ['inference.py', '--silence_threshold', value]):
+                    with self.assertRaisesRegex(ValueError, 'must be greater than 0'):
+                        parse_args_inference(None)
+                with self.assertRaisesRegex(ValueError, 'must be greater than 0'):
+                    parse_args_inference({'silence_threshold': float(value)})
+
 
 if __name__ == '__main__':
     unittest.main()
