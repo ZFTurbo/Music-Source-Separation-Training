@@ -291,6 +291,10 @@ def parse_args_inference(dict_args: Union[Dict, None]) -> argparse.Namespace:
     parser.add_argument("--chunk_size", type=int, default=None,
                         help="Length of a chunk in samples. Replaces inference.chunk_size of the config"
                              " (not used by htdemucs)")
+    parser.add_argument("--silence_threshold", type=float, default=None,
+                        help="Silence a stem where it stays this many dB below the mixture for at least 3 seconds,"
+                             " e.g. 35. Removes the faint rest of the other instruments where this one doesn't play."
+                             " Default is to keep everything")
     parser.add_argument("--disable_detailed_pbar", action='store_true', help="disable detailed progress bar")
     parser.add_argument("--force_cpu", action='store_true', help="Force the use of CPU even if CUDA is available")
     parser.add_argument("--flac_file", action='store_true', help="Output flac file instead of wav")
@@ -314,6 +318,9 @@ def parse_args_inference(dict_args: Union[Dict, None]) -> argparse.Namespace:
         args = argparse.Namespace(**args_dict)
     else:
         args = parser.parse_args()
+    # a negative number would silence everything, also what is louder than the mixture
+    if args.silence_threshold is not None and not args.silence_threshold > 0:
+        raise ValueError(f"--silence_threshold must be greater than 0, e.g. 35, got {args.silence_threshold}")
     args.pcm_type = validate_sndfile_subtype(args)
 
     return args
