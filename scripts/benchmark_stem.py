@@ -42,12 +42,14 @@ AUDIO_EXTENSIONS = ('.wav', '.flac')
 
 
 def find_audio(folder: Path, name: str) -> Optional[Path]:
-    """ Path of `name` in a track folder, whatever its audio format, or None. """
-    for extension in AUDIO_EXTENSIONS:
-        path = folder / (name + extension)
-        if path.is_file():
-            return path
-    return None
+    """
+    Path of `name` in a track folder, whatever its audio format, or None.
+
+    The most recent file is used if there are several: a separation with --flac_file
+    doesn't replace the .wav of the one before.
+    """
+    paths = [folder / (name + extension) for extension in AUDIO_EXTENSIONS]
+    return max((p for p in paths if p.is_file()), key=lambda p: p.stat().st_mtime, default=None)
 
 
 def find_tracks(data_path: Path) -> List[Path]:
@@ -251,6 +253,9 @@ def main(argv: Optional[List[str]] = None) -> Dict[str, float]:
     report = {'cost': None}
     if args.inference_options is not None:
         report['cost'] = separate(tracks, args.instrument, args.store_dir, args.inference_options)
+        # saved now, so that the measure is neither lost nor mixed up with an older one if the scoring fails
+        args.store_dir.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(json.dumps(report, indent=1))
     elif report_path.is_file():
         report['cost'] = json.loads(report_path.read_text())['cost']  # still valid for the same files
 

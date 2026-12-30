@@ -67,6 +67,16 @@ class TestSound(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'samples'):
             benchmark_stem.score_sound(a, self.write('c.wav', np.zeros((RATE // 2, 2))))
 
+    def test_most_recent_format_is_used(self):
+        self.assertIsNone(benchmark_stem.find_audio(self.root, 'a'))
+        wav = self.write('a.wav', np.zeros((100, 2)))
+        flac = self.root / 'a.flac'
+        sf.write(str(flac), np.zeros((100, 2)), RATE)
+        for older, newer in ((wav, flac), (flac, wav)):
+            os.utime(older, (1000, 1000))
+            os.utime(newer, (2000, 2000))
+            self.assertEqual(benchmark_stem.find_audio(self.root, 'a'), newer)
+
 
 class TestCommand(unittest.TestCase):
     def test_options_after_the_separator_go_to_inference(self):
@@ -223,6 +233,19 @@ class TestNotes(unittest.TestCase):
         self.assertAlmostEqual(cost['music_seconds'], 0.1)
         self.run_main()  # scoring again keeps the measure
         self.assertEqual(json.loads((self.root / 'store' / 'piano.separated.json').read_text())['cost'], cost)
+
+    def test_measure_is_kept_when_the_scoring_fails(self):
+        self.make_track('first', heard=2)
+        report = self.root / 'store' / 'piano.separated.json'
+        with patch.object(benchmark_stem, 'run_measured', lambda command: (2.0, 1.5)):
+            self.run_main('--')
+        with patch.object(benchmark_stem, 'run_measured', lambda command: (3.0, 2.5)):
+            with patch.object(benchmark_stem, 'score_track', side_effect=RuntimeError('no notes')):
+                with self.assertRaisesRegex(RuntimeError, 'no notes'):
+                    self.run_main('--')
+        self.run_main()  # the measure of the second separation, not of the first one
+        cost = json.loads(report.read_text())['cost']
+        self.assertEqual((cost['seconds'], cost['memory_gb']), (3.0, 2.5))
 
 
 if __name__ == '__main__':
