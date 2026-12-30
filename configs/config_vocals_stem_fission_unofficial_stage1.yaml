@@ -1,6 +1,9 @@
-# Stem Fission - Stage 2: convert the converged Stage 1 checkpoint into a 3-pass MIMO model and
-# fine-tune on authentic mixtures. Paper: 30 epochs, LR 1.5e-4 cosine to 1e-5, pass weights 1:2:3.
-# Start from the Stage 1 EMA weights:  --start_check_point <stage1_ema.ckpt>
+# Stem Fission (arXiv:2612.27694) - Stage 1: single-pass training on authentic mixtures.
+# One model per stem (vocals / drums / bass; "other" = mixture minus the three).
+# Paper: 60 "epochs" x 2048 updates, global batch 48 x 8 s crops, Muon peak LR 6e-4,
+# 500-step warmup, cosine to 1e-5, dropout 0, EMA 0.999, 8x H200.
+# On 16 GB cards: batch_size 1-2 with use_torch_checkpoint: true; raise gradient_accumulation_steps
+# (or run DDP on several GPUs) to get closer to the paper's batch of 48.
 
 audio:
   chunk_size: 352800        # 8 s at 44.1 kHz -> 801 STFT frames at hop 441
@@ -37,18 +40,15 @@ model:
   sfc_chunk_rows: 256       # frames per chunk in the bin<->band cross-attention (memory knob)
   # frozen PupuM2D-Huge conditioning (directory with args.json and checkpoint/*/model.safetensors)
   use_conditioning: true
-  pupum2d_checkpoint: pretrained/PupuM2D/pupum2dV2_25hz_huge  # relative to the repo root, see docs/stem_fission.md
+  pupum2d_checkpoint: pretrained/PupuM2D/pupum2dV2_25hz_huge  # relative to the repo root, see docs/stem_fission_unofficial.md
   pupum2d_branch: student   # context encoder
   pupum2d_weights_dtype: bfloat16
   pupum2d_device: null      # e.g. cuda:1 - run the 0.8B encoder on another GPU (frees ~1.7 GB)
   cond_pool_channels: 128   # 8 bands x 128 = 1024 channels per state
   adapter_hidden: 512
   adapter_kernel: 3
-  # MIMO refinement: 3 passes, loss weights 1:2:3. Feedback projections and pass embeddings are
-  # zero-initialised, so the Stage 1 EMA checkpoint loads unchanged (--start_check_point).
-  num_passes: 3
-  pass_loss_weights: [1, 2, 3]
-  inference_passes: 3
+  # MIMO refinement: 1 pass in Stage 1
+  num_passes: 1
   mixture_consistency: true
   # loss: waveform L1 + 5-scale multi-resolution complex STFT L1
   multi_stft_resolution_loss_weight: 1.0
@@ -65,11 +65,11 @@ training:
   - vocals
   - other
   target_instrument: vocals
-  lr: 1.5e-04
+  lr: 6.0e-04
   optimizer: muon
   scheduler: cosine_scheduler
-  num_warmup_steps: 0
-  num_epochs: 30
+  num_warmup_steps: 500
+  num_epochs: 60
   num_steps: 2048
   patience: 2
   reduce_factor: 0.95
@@ -82,12 +82,12 @@ training:
 
 optimizer:
   muon_group:              # 2-D (and conv) weights
-    lr: 1.5e-04
+    lr: 6.0e-04
     momentum: 0.95
     weight_decay: 0.0
     use_adjusted_lr: false
   adam_group:              # biases, norms, flat tables (positional biases, embeddings, adapter gates)
-    lr: 1.5e-04
+    lr: 6.0e-04
     betas: [0.9, 0.95]
     weight_decay: 0.0
 

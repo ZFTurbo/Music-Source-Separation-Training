@@ -37,7 +37,7 @@ model:
   sfc_chunk_rows: 256       # frames per chunk in the bin<->band cross-attention (memory knob)
   # frozen PupuM2D-Huge conditioning (directory with args.json and checkpoint/*/model.safetensors)
   use_conditioning: true
-  pupum2d_checkpoint: pretrained/PupuM2D/pupum2dV2_25hz_huge  # relative to the repo root, see docs/stem_fission.md
+  pupum2d_checkpoint: pretrained/PupuM2D/pupum2dV2_25hz_huge  # relative to the repo root, see docs/stem_fission_unofficial.md
   pupum2d_branch: student   # context encoder
   pupum2d_weights_dtype: bfloat16
   pupum2d_device: null      # e.g. cuda:1 - run the 0.8B encoder on another GPU (frees ~1.7 GB)

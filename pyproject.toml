@@ -131,7 +131,7 @@ scnet_unofficial = [
   "mamba-ssm ; platform_system == 'Linux' and platform_machine == 'x86_64'"
 ]
 segm_models = ["segmentation-models-pytorch", "timm"]
-stem_fission = [
+stem_fission_unofficial = [
   "beartype",
   "einops",
   "librosa",

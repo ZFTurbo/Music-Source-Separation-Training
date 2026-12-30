@@ -1,11 +1,13 @@
-# Stem Fission
+# Stem Fission (unofficial)
 
-`model_type`: `stem_fission`
+`model_type`: `stem_fission_unofficial`
 
 Unofficial re-implementation of **Stem Fission: Source Separation Using Pre-learned Embeddings**
 (R. Dunn, L. Polisi, Z. Qian, J. Cheng, G.-P. Yang, Meta, 2026) — [arXiv:2612.27694](https://arxiv.org/abs/2612.27694).
 
-The authors did not release code or weights. This implementation follows the paper text.
+This implementation follows the paper text and was written before the authors released their
+[code](https://github.com/facebookresearch/stem-fission) and [weights](https://huggingface.co/facebook/stem-fission).
+The architecture differs in details, so the official weights do not load into this model.
 Where the paper does not specify a detail, the choice made here is marked `ASSUMPTION` in the
 source and listed in [Implementation choices](#implementation-choices-not-specified-in-the-paper).
 
@@ -74,7 +76,7 @@ mixture (B, 2, N) @ 44.1 kHz
  └─ SFC-CA decoder: every bin cross-attends over band tokens → complex mask per bin → iSTFT
 ```
 
-### SFC-CA front end and decoder (`models/stem_fission/sfc.py`)
+### SFC-CA front end and decoder (`models/stem_fission_unofficial/sfc.py`)
 
 - **Encoder.**
   - A 3×3 conv stem runs over the real/imag × stereo STFT and gives per-bin features (d_sfc = 192).
@@ -88,7 +90,7 @@ mixture (B, 2, N) @ 44.1 kHz
   checkpointing.
 - **Size.** About 5.7M parameters (the paper reports ~7.0M).
 
-### PupuM2D conditioning (`models/stem_fission/pupum2d_features.py`)
+### PupuM2D conditioning (`models/stem_fission_unofficial/pupum2d_features.py`)
 
 - **Preprocessing.** This is an exact copy of the PupuM2D one: 24 kHz, n_fft 1024, hop 240, 128 mels up to
   12 kHz, log with a 1e-5 floor, normalized with the PupuM2D constants (mean −4.09, std 2.02).
@@ -105,7 +107,7 @@ mixture (B, 2, N) @ 44.1 kHz
   - not in `state_dict()`, so separator checkpoints stay ~250 MB of weights;
   - not copied by `AveragedModel` for EMA.
 
-### Adapters (`CondAdapter` in `stem_fission.py`)
+### Adapters (`CondAdapter` in `stem_fission_unofficial.py`)
 
 Each of the 9 adapters:
 
@@ -141,12 +143,12 @@ The loss is computed inside `forward(mix, target)`, like the other MSST RoFormer
 
 | Path | Content |
 |---|---|
-| `models/stem_fission/stem_fission.py` | `StemFission` model, adapters, MIMO, loss |
-| `models/stem_fission/sfc.py` | SFC-CA encoder/decoder, mel positional bias |
-| `models/stem_fission/pupum2d_features.py` | frozen PupuM2D feature extractor, loader, cache |
-| `configs/config_vocals_stem_fission_stage1.yaml` | Stage 1: single pass, authentic mixtures |
-| `configs/config_vocals_stem_fission_stage2.yaml` | Stage 2: 3-pass MIMO |
-| `configs/config_vocals_stem_fission_stage3.yaml` | Stage 3: 3-pass MIMO + stem-aware augmentations |
+| `models/stem_fission_unofficial/stem_fission_unofficial.py` | `StemFission` model, adapters, MIMO, loss |
+| `models/stem_fission_unofficial/sfc.py` | SFC-CA encoder/decoder, mel positional bias |
+| `models/stem_fission_unofficial/pupum2d_features.py` | frozen PupuM2D feature extractor, loader, cache |
+| `configs/config_vocals_stem_fission_unofficial_stage1.yaml` | Stage 1: single pass, authentic mixtures |
+| `configs/config_vocals_stem_fission_unofficial_stage2.yaml` | Stage 2: 3-pass MIMO |
+| `configs/config_vocals_stem_fission_unofficial_stage3.yaml` | Stage 3: 3-pass MIMO + stem-aware augmentations |
 
 ## Setup
 
@@ -204,9 +206,9 @@ The configs are written for vocals; for other stems, change `training.instrument
 500-step warmup, cosine decay, dropout 0, EMA 0.999.
 
 ```bash
-python train.py --model_type stem_fission \
-  --config_path configs/config_vocals_stem_fission_stage1.yaml \
-  --results_path results/stem_fission_stage1 \
+python train.py --model_type stem_fission_unofficial \
+  --config_path configs/config_vocals_stem_fission_unofficial_stage1.yaml \
+  --results_path results/stem_fission_unofficial_stage1 \
   --data_path <train_folder> --valid_path <valid_folder> \
   --dataset_type 1 --device_ids 0 --metrics sdr
 ```
@@ -216,15 +218,15 @@ Start from the Stage 1 checkpoint. The new parameters (`pass_emb`, `feedback_pro
 and loaded tolerantly.
 
 ```bash
-python train.py --model_type stem_fission \
-  --config_path configs/config_vocals_stem_fission_stage2.yaml \
-  --start_check_point results/stem_fission_stage1/<best>.ckpt \
-  --results_path results/stem_fission_stage2 \
+python train.py --model_type stem_fission_unofficial \
+  --config_path configs/config_vocals_stem_fission_unofficial_stage2.yaml \
+  --start_check_point results/stem_fission_unofficial_stage1/<best>.ckpt \
+  --results_path results/stem_fission_unofficial_stage2 \
   --data_path <train_folder> --valid_path <valid_folder> \
   --dataset_type 1 --device_ids 0 --metrics sdr
 ```
 
-**Stage 3**: same command with `config_vocals_stem_fission_stage3.yaml`, starting from the Stage 2 checkpoint.
+**Stage 3**: same command with `config_vocals_stem_fission_unofficial_stage3.yaml`, starting from the Stage 2 checkpoint.
 Paper: 40 epochs, 1-epoch warmup to 1e-4, stem-aware augmentations.
 
 Batch size: the paper used a global batch of 48 × 8 s on 8× H200. On smaller GPUs, combine
@@ -233,8 +235,8 @@ Batch size: the paper used a global batch of 48 × 8 s on 8× H200. On smaller G
 ## Inference
 
 ```bash
-python inference.py --model_type stem_fission \
-  --config_path configs/config_vocals_stem_fission_stage1.yaml \
+python inference.py --model_type stem_fission_unofficial \
+  --config_path configs/config_vocals_stem_fission_unofficial_stage1.yaml \
   --start_check_point <model.ckpt> \
   --input_folder <input_folder> --store_dir <output_folder>
 ```

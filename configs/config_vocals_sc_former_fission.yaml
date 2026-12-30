@@ -29,7 +29,7 @@ model:
   use_torch_checkpoint: true  # separation net, SD encoder and decoders; peak at batch 2: 4.3 GiB (1 pass), 7.9 GiB (3 passes)
   # frozen PupuM2D-Huge conditioning (directory with args.json and checkpoint/*/model.safetensors)
   use_conditioning: true
-  pupum2d_checkpoint: pretrained/PupuM2D/pupum2dV2_25hz_huge  # relative to the repo root, see docs/stem_fission.md
+  pupum2d_checkpoint: pretrained/PupuM2D/pupum2dV2_25hz_huge  # relative to the repo root, see docs/stem_fission_unofficial.md
   pupum2d_branch: student
   pupum2d_weights_dtype: bfloat16
   pupum2d_device: null      # e.g. cuda:1 - run the encoder on another GPU

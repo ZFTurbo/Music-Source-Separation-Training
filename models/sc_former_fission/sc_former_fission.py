@@ -26,8 +26,8 @@ from einops import rearrange
 from torch.utils.checkpoint import checkpoint
 
 from models.sc_former.sc_former import SCFormer, autocast_disabled, complex_l1_loss
-from models.stem_fission.pupum2d_features import get_feature_extractor, align_to_frames, encoder_dims
-from models.stem_fission.stem_fission import CondAdapter
+from models.stem_fission_unofficial.pupum2d_features import get_feature_extractor, align_to_frames, encoder_dims
+from models.stem_fission_unofficial.stem_fission_unofficial import CondAdapter
 
 
 class SCFormerFission(SCFormer):
