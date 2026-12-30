@@ -1,0 +1,71 @@
+# Official Stem Fission v1-Large, vocals only: 3 times faster than 4 stems (https://github.com/facebookresearch/stem-fission).
+# For drums or bass, change `stems`, `instruments` and `target_instrument`.
+# Weights and settings: docs/stem_fission.md
+
+audio:
+  chunk_size: 352800        # 8 s: the released models always work on 8 s chunks
+  hop_length: 441
+  n_fft: 2048
+  num_channels: 2
+  sample_rate: 44100
+  min_mean_abs: 0.001
+
+model:
+  stems: [vocals]           # same as training.target_instrument
+  separators:               # networks that `stems` don't need are not loaded
+  - stems: [vocals]
+    checkpoint: pretrained/stem_fission/stem-fission-v1-Large-vocals-9b7b98a7.pt
+  - stems: [drums]
+    checkpoint: pretrained/stem_fission/stem-fission-v1-Large-drums-d6cba0a7.pt
+  - stems: [bass]
+    checkpoint: pretrained/stem_fission/stem-fission-v1-Large-bass-ebeedc44.pt
+  residual: other           # mixture minus the other stems
+  encoder_checkpoint: pretrained/stem_fission/stem-fission-v1-Large-encoder-8045edcd.pt  # frozen, never saved in checkpoints
+  encoder_dim: 1280
+  encoder_depth: 32
+  dim: 512
+  heads: 8
+  bands: 256
+  spectral_dim: 192
+  spectral_heads: 8
+  strides: [1, 1, 1, 1, 1, 1, 1, 1]
+  refinement_passes: 3      # passes that the separators were trained with
+  inference_passes: 3       # 1 is 3 times faster, with a lower quality
+  pass_loss_weights: [1, 2, 3]
+  # training loss: waveform L1 + multi-resolution complex STFT L1 (chosen here, the authors did not release theirs)
+  multi_stft_resolution_loss_weight: 1.0
+  multi_stft_resolutions_window_sizes: [4096, 2048, 1024, 512, 256]
+  multi_stft_hop_size: 147
+  use_torch_checkpoint: true    # much less memory in training, slower
+  checkpoint_chunks: 8          # more: less memory in training
+
+training:
+  batch_size: 1
+  gradient_accumulation_steps: 8
+  grad_clip: 1.0
+  instruments:
+  - vocals
+  - other
+  target_instrument: vocals
+  lr: 1.0e-05
+  optimizer: adamw
+  num_epochs: 1000
+  num_steps: 1000
+  patience: 2
+  reduce_factor: 0.95
+  q: 0.95
+  coarse_loss_clip: true
+  ema_momentum: 0.999
+  other_fix: false
+  use_amp: true
+  amp_dtype: bfloat16           # the released precision
+
+augmentations:
+  enable: true
+  loudness: true
+  loudness_min: 0.5
+  loudness_max: 1.5
+
+inference:
+  batch_size: 1
+  num_overlap: 4            # 4 and 3 passes: quality "highest" of the official code

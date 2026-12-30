@@ -26,6 +26,7 @@ INTERNAL_LOSS_MODELS = (
         'dbs_mel_roformer',
         'sc_former',
         'scnet_roformer',  # deprecated alias of sc_former
+        'stem_fission',
         'stem_fission_unofficial',
         'sc_former_fission',
         'dr_roformer',)
@@ -210,7 +211,8 @@ def parse_args_valid(dict_args: Union[Dict, None]) -> argparse.Namespace:
     parser.add_argument("--compile", action='store_true',
                         help="Use torch.compile for faster inference (single GPU only, first batch compiles 1-4 min)")
     parser.add_argument("--half", action='store_true',
-                        help="Run the network of roformer models in pure fp16 instead of autocast (CUDA only, same quality)")
+                        help="Run the network of roformer models in pure fp16 (stem_fission: bf16) instead of autocast"
+                             " (CUDA only, same quality)")
     parser.add_argument("--config_path", type=str, help="Path to config file")
     parser.add_argument("--start_check_point", type=str, default='', help="Initial checkpoint"
                                                                           " to valid weights")
@@ -269,7 +271,8 @@ def parse_args_inference(dict_args: Union[Dict, None]) -> argparse.Namespace:
     parser.add_argument("--compile", action='store_true',
                         help="Use torch.compile for faster inference (single GPU only, first batch compiles 1-4 min)")
     parser.add_argument("--half", action='store_true',
-                        help="Run the network of roformer models in pure fp16 instead of autocast (CUDA only, same quality)")
+                        help="Run the network of roformer models in pure fp16 (stem_fission: bf16) instead of autocast"
+                             " (CUDA only, same quality)")
     parser.add_argument("--config_path", type=str, help="path to config file")
     parser.add_argument("--start_check_point", type=str, default='', help="Initial checkpoint to valid weights")
     parser.add_argument("--input_folder", type=str, help="folder with mixtures to process")
@@ -487,6 +490,9 @@ def get_model_from_config(
     elif model_type == 'mel_band_conformer':
         from models.bs_roformer import MelBandConformer
         model = MelBandConformer(**dict(config.model))
+    elif model_type == 'stem_fission':
+        from models.stem_fission import StemFission
+        model = StemFission(**dict(config.model))
     elif model_type == 'stem_fission_unofficial':
         from models.stem_fission_unofficial import StemFission
         model = StemFission(**dict(config.model))

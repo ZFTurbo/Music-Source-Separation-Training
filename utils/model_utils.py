@@ -25,6 +25,7 @@ def compile_model(model: torch.nn.Module, inplace: bool = False) -> torch.nn.Mod
     all transformer blocks share one compiled graph, so compilation takes seconds instead of minutes
     (whole-model compile is only ~4% faster but needs ~1.5 min of tracing on every run).
     Shapes are static: demix pads every batch to `inference.batch_size`, so there are no recompilations.
+    A model with its own `compile_blocks` method (stem_fission) chooses its submodules itself.
     inplace=True compiles other models in place too (state_dict keys stay the same, needed for training).
     Don't use it with DataParallel: replicas share the compiled function bound to the original module,
     so they would silently run the weights of the GPU 0 copy.
@@ -57,6 +58,12 @@ def compile_model(model: torch.nn.Module, inplace: bool = False) -> torch.nn.Mod
         model.compiled_submodules = True
         return model
 
+    if hasattr(model, "compile_blocks"):
+        print("Use torch.compile for model submodules (first batch will be slower due to compilation)")
+        model.compile_blocks()
+        model.compiled_submodules = True
+        return model
+
     print("Use torch.compile for model (first batch will be slow due to compilation)")
     if inplace:
         model.compile(dynamic=False)
@@ -77,7 +84,14 @@ def half_model(model: torch.nn.Module, config: ConfigDict) -> torch.nn.Module:
     (-0.015 dB in fp16, totally broken output in bf16).
     Sets config.training.use_amp = False, so demix doesn't wrap the model into autocast.
     Call before compile_model / DataParallel. Other models are returned unchanged.
+
+    A model with its own `half_inference` method (stem_fission) converts itself, to the precision that it needs.
     """
+    if hasattr(model, "half_inference"):
+        model.half_inference()
+        config.training.use_amp = False
+        return model
+
     if not all(hasattr(model, name) for name in ("layers", "band_split", "mask_estimators")):
         print("Warning: --half is supported only for roformer-like models (band_split, layers, mask_estimators), ignore it")
         return model
