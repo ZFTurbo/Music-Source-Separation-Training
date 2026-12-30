@@ -296,7 +296,7 @@ def parse_args_inference(dict_args: Union[Dict, None]) -> argparse.Namespace:
                              " e.g. 35. Removes the faint rest of the other instruments where this one doesn't play."
                              " Default is to keep everything")
     parser.add_argument("--disable_detailed_pbar", action='store_true', help="disable detailed progress bar")
-    parser.add_argument("--force_cpu", action='store_true', help="Force the use of CPU even if CUDA is available")
+    parser.add_argument("--force_cpu", action='store_true', help="Force the use of CPU even if CUDA or an Intel GPU is available")
     parser.add_argument("--flac_file", action='store_true', help="Output flac file instead of wav")
     parser.add_argument("--pcm_type", type=str, choices=['PCM_16', 'PCM_24', 'FLOAT'], default='FLOAT',
                         help="Subtype of the output files (FLOAT for WAV only)")
