@@ -26,7 +26,7 @@ INTERNAL_LOSS_MODELS = (
         'dbs_mel_roformer',
         'sc_former',
         'scnet_roformer',  # deprecated alias of sc_former
-        'stem_fission',
+        'stem_fission_unofficial',
         'sc_former_fission',
         'dr_roformer',)
 
@@ -487,8 +487,8 @@ def get_model_from_config(
     elif model_type == 'mel_band_conformer':
         from models.bs_roformer import MelBandConformer
         model = MelBandConformer(**dict(config.model))
-    elif model_type == 'stem_fission':
-        from models.stem_fission import StemFission
+    elif model_type == 'stem_fission_unofficial':
+        from models.stem_fission_unofficial import StemFission
         model = StemFission(**dict(config.model))
     elif model_type == 'sc_former_fission':
         from models.sc_former_fission import SCFormerFission

@@ -12,8 +12,8 @@ import yaml
 pytest.importorskip("timm")
 pytest.importorskip("safetensors")
 
-from models.stem_fission import StemFission  # noqa: E402
-from models.stem_fission import pupum2d_features as pf  # noqa: E402
+from models.stem_fission_unofficial import StemFission  # noqa: E402
+from models.stem_fission_unofficial import pupum2d_features as pf  # noqa: E402
 
 pytestmark = pytest.mark.filterwarnings("ignore:Stem Fission. no PupuM2D checkpoint")
 
@@ -150,7 +150,7 @@ def test_loading_a_pupum2d_checkpoint_folder(tmp_path):
 def test_get_model_from_config(tmp_path):
     from utils.settings import INTERNAL_LOSS_MODELS, get_model_from_config
 
-    assert "stem_fission" in INTERNAL_LOSS_MODELS
+    assert "stem_fission_unofficial" in INTERNAL_LOSS_MODELS
     config = {
         "audio": {"chunk_size": 22050, "num_channels": 2, "sample_rate": 44100, "min_mean_abs": 0.0},
         "model": tiny_kwargs(multi_stft_resolutions_window_sizes=[256, 128]),
@@ -160,5 +160,5 @@ def test_get_model_from_config(tmp_path):
     }
     path = tmp_path / "config.yaml"
     path.write_text(yaml.safe_dump(config))
-    model, cfg = get_model_from_config("stem_fission", str(path))
+    model, cfg = get_model_from_config("stem_fission_unofficial", str(path))
     assert isinstance(model, StemFission)

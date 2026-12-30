@@ -31,8 +31,8 @@ from einops import rearrange
 from rotary_embedding_torch import RotaryEmbedding
 
 from models.bs_roformer.mel_band_roformer import Transformer
-from models.stem_fission.sfc import SFCEncoder, SFCDecoder
-from models.stem_fission.pupum2d_features import get_feature_extractor, align_to_frames, encoder_dims
+from models.stem_fission_unofficial.sfc import SFCEncoder, SFCDecoder
+from models.stem_fission_unofficial.pupum2d_features import get_feature_extractor, align_to_frames, encoder_dims
 
 
 class CondAdapter(nn.Module):

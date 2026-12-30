@@ -10,7 +10,7 @@ pytest.importorskip("safetensors")
 
 from models.sc_former import SCFormer  # noqa: E402
 from models.sc_former_fission import SCFormerFission  # noqa: E402
-from models.stem_fission import pupum2d_features as pf  # noqa: E402
+from models.stem_fission_unofficial import pupum2d_features as pf  # noqa: E402
 
 pytestmark = pytest.mark.filterwarnings("ignore:Stem Fission. no PupuM2D checkpoint")
 

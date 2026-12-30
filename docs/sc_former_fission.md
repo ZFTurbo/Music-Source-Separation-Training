@@ -12,7 +12,7 @@ SC-Former (`sc_former`) with the conditioning from Stem Fission ([arXiv 2612.276
 and only the conditioning is taken from Stem Fission. The paper's results do not apply to this model, and no
 trained weights are provided.
 
-For the encoder, the adapters and the weights setup, see [Stem Fission](stem_fission.md).
+For the encoder, the adapters and the weights setup, see [Stem Fission](stem_fission_unofficial.md).
 
 ## Why
 
@@ -89,18 +89,18 @@ weighted by `pass_loss_weights`.
 | File | Contents |
 |---|---|
 | `models/sc_former_fission/sc_former_fission.py` | `SCFormerFission`, a subclass of `SCFormer`. |
-| `models/stem_fission/pupum2d_features.py` | The frozen PupuM2D feature extractor, shared with `stem_fission`. |
-| `models/stem_fission/stem_fission.py` | `CondAdapter`, shared with `stem_fission`. |
+| `models/stem_fission_unofficial/pupum2d_features.py` | The frozen PupuM2D feature extractor, shared with `stem_fission_unofficial`. |
+| `models/stem_fission_unofficial/stem_fission_unofficial.py` | `CondAdapter`, shared with `stem_fission_unofficial`. |
 | `configs/config_vocals_sc_former_fission.yaml` | Vocals config with the same SC-Former layout as `config_musdb18_sc_former.yaml`. |
 | `tests/test_sc_former_fission.py` | CPU tests with a tiny random encoder. |
 
 ## Setup
 
-**Dependencies.** Install the `sc_former_fission` extra. Its dependencies are the same as `stem_fission`'s, and
+**Dependencies.** Install the `sc_former_fission` extra. Its dependencies are the same as `stem_fission_unofficial`'s, and
 it needs `timm>=1.0`.
 
 **Encoder weights.** Download the PupuM2D weights into `pretrained/PupuM2D` as described in
-[Stem Fission → PupuM2D weights](stem_fission.md#pupum2d-weights).
+[Stem Fission → PupuM2D weights](stem_fission_unofficial.md#pupum2d-weights).
 
 ## Training
 
@@ -120,7 +120,7 @@ The adapter weights are reported as "Not found in checkpoint, left as initialize
 
 **Start from scratch.** Run the same command without `--start_check_point`.
 
-**`train_accelerate.py`.** It now uses `INTERNAL_LOSS_MODELS`, so both `sc_former_fission` and `stem_fission`
+**`train_accelerate.py`.** It now uses `INTERNAL_LOSS_MODELS`, so both `sc_former_fission` and `stem_fission_unofficial`
 work with it.
 
 ## Inference
