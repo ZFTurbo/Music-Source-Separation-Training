@@ -16,8 +16,9 @@ import torch.nn as nn
 current_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(current_dir)
 
-from utils.audio_utils import normalize_audio, denormalize_audio, draw_spectrogram, silence_inaudible_parts
-from utils.settings import get_model_from_config, parse_args_inference
+from utils.audio_utils import normalize_audio, denormalize_audio, draw_spectrogram, apply_mixture_consistency, \
+    mono_to_stereo, silence_inaudible_parts
+from utils.settings import get_model_from_config, get_subtracted_instrument, parse_args_inference
 from utils.model_utils import bigshifts_wrapper
 from utils.model_utils import prefer_target_instrument, apply_tta, load_start_checkpoint, compile_model, half_model
 
@@ -43,6 +44,17 @@ def validate_selected_instruments(
     unknown = [instr for instr in selected_instruments if instr not in available]
     if unknown:
         raise ValueError(f"Unknown instruments: {unknown}. Available: {available}")
+
+
+def replace_chunk_settings(config: dict, num_overlap: float | None, chunk_size: int | None) -> None:
+    """ Replace the settings of the config that are given on the command line. """
+    if num_overlap is not None:
+        # a ConfigDict refuses to replace an integer with another type
+        if "num_overlap" in config.inference:
+            del config.inference["num_overlap"]
+        config.inference.num_overlap = num_overlap
+    if chunk_size is not None:
+        config.inference.chunk_size = chunk_size
 
 
 def run_folder(
@@ -86,6 +98,8 @@ def run_folder(
     sample_rate: int = getattr(config.audio, "sample_rate", 44100)
 
     print(f"Total files found: {len(mixture_paths)}. Using sample rate: {sample_rate}")
+    if args.mix_consistency:
+        print(f'Applying post-processing mixture consistency: type={args.mix_consistency}')
 
     instruments: list[str] = prefer_target_instrument(config)[:]
     if selected_instruments is None:
@@ -120,11 +134,9 @@ def run_folder(
 
         # Convert mono audio to expected channel format if needed
         if len(mix.shape) == 1:
-            mix = np.expand_dims(mix, axis=0)
-            if "num_channels" in config.audio:
-                if config.audio["num_channels"] == 2:
-                    print("Convert mono track to stereo...")
-                    mix = np.concatenate([mix, mix], axis=0)
+            mix = mono_to_stereo(np.expand_dims(mix, axis=0), config)
+            if mix.shape[0] == 2:
+                print("Convert mono track to stereo...")
 
         mix_orig = mix.copy()
 
@@ -163,9 +175,16 @@ def run_folder(
                 for key in waveforms_orig:
                     waveforms_orig[key] = denormalize_audio(waveforms_orig[key], norm_params)
 
+        if args.mix_consistency:
+            waveforms_orig = apply_mixture_consistency(
+                waveforms_orig, mix_orig, method=args.mix_consistency,
+                sample_rate=sample_rate,
+                n_fft=2048, hop_length=512, device=device,
+            )
+
         # Extract instrumental track if requested
         if args.extract_instrumental:
-            instr = "vocals" if "vocals" in instruments else instruments[0]
+            instr = get_subtracted_instrument(instruments)
             waveforms_orig["instrumental"] = mix_orig - waveforms_orig[instr]
             if "instrumental" not in instruments:
                 instruments.append("instrumental")
@@ -241,15 +260,21 @@ def proc_folder(dict_args):
     model_load_start_time = time.time()
     torch.backends.cudnn.benchmark = True
 
-    model, config = get_model_from_config(args.model_type, args.config_path)
+    # LoRA weights of peft are made for the complete model, and mixture consistency compares
+    # the mixture with the sum of all instruments
+    needs_all_instruments = args.lora_checkpoint_peft or args.mix_consistency
+    needed_instruments = None if needs_all_instruments else args.instruments
+    model, config = get_model_from_config(args.model_type, args.config_path, instruments=needed_instruments)
     if 'model_type' in config.training:
         args.model_type = config.training.model_type
     # Fail on a typo in --instruments before spending time on loading the checkpoint
     if args.instruments is not None:
         validate_selected_instruments(config, args.instruments, args.extract_instrumental)
+    replace_chunk_settings(config, args.num_overlap, args.chunk_size)
     if args.start_check_point:
         checkpoint = torch.load(args.start_check_point, weights_only=False, map_location='cpu')
         load_start_checkpoint(args, model, checkpoint, type_='inference', config=config)
+        del checkpoint  # the weights are in the model now, don't keep them twice during the separation
     if args.lora_checkpoint_peft:
         from peft import PeftModel
         model = PeftModel.from_pretrained(model, args.lora_checkpoint_peft)

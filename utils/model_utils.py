@@ -135,26 +135,36 @@ def bigshifts_wrapper(
 
     if isinstance(mix, torch.Tensor):
         mix = mix.detach().cpu().numpy()
+    mix = np.ascontiguousarray(mix)  # torch can't read a reversed view
 
     shift_in_samples = mix.shape[1] // bigshifts
     shifts = [x * shift_in_samples for x in range(bigshifts)]
-    results = []
+    results = {}
 
     if pbar and should_print:
         shifts_iterator = tqdm(shifts, desc="BigShifts passes...", leave=False)
     else:
         shifts_iterator = shifts
 
+    # with many instruments the results of a song take several GB: add them up instead of keeping every
+    # pass, and don't copy them when there is no shift
     for shift in shifts_iterator:
-        shifted_mix = np.concatenate((mix[:, -shift:], mix[:, :-shift]), axis=-1)
+        shifted_mix = np.concatenate((mix[:, -shift:], mix[:, :-shift]), axis=-1) if shift else mix
         sources = demix(config, model, shifted_mix, device, model_type, pbar)
 
-        results.append({
-            k: np.concatenate((v[..., shift:], v[..., :shift]), axis=-1)
-            for k, v in sources.items()
-        })
+        for k, v in sources.items():
+            if shift:
+                v = np.concatenate((v[..., shift:], v[..., :shift]), axis=-1)
+            if k in results:
+                results[k] += v
+            else:
+                results[k] = v
 
-    return {k: np.mean([r[k] for r in results], axis=0) for k in results[0]}
+    if bigshifts > 1:
+        for v in results.values():
+            v /= bigshifts
+
+    return results
 
 
 def demix(
@@ -206,20 +216,23 @@ def demix(
     # Define processing parameters based on the mode
     if mode == 'demucs':
         chunk_size = config.training.samplerate * config.training.segment
-        num_overlap = config.inference.num_overlap
-        step = chunk_size // num_overlap
+        step = _get_step(chunk_size, config.inference.num_overlap)
     else:
         if 'chunk_size' in config.inference:
             chunk_size = config.inference.chunk_size
         else:
             chunk_size = config.audio.chunk_size
-        num_overlap = config.inference.num_overlap
 
-        fade_size = chunk_size // 10
-        step = chunk_size // num_overlap
+        step = _get_step(chunk_size, config.inference.num_overlap)
         border = chunk_size - step
+        # chunks that overlap by less than a tenth are crossfaded on the whole overlap
+        fade_size = min(chunk_size // 10, border) if border > 0 else chunk_size // 10
         length_init = mix.shape[-1]
-        windowing_array = _getWindowingArray(chunk_size, fade_size).to(acc_device)
+        if border > 0:
+            windowing_array = _getWindowingArray(chunk_size, fade_size).to(acc_device)
+        else:
+            # Chunks do not overlap, so there is nothing to crossfade with
+            windowing_array = torch.ones(chunk_size, device=acc_device)
         # Add padding for generic mode to handle edge artifacts
         if length_init > 2 * border and border > 0:
             mix = nn.functional.pad(mix, (border, border), mode="reflect")
@@ -553,6 +566,17 @@ def _get_accumulation_device(device: Union[torch.device, str], required_bytes: f
     free, _ = torch.cuda.mem_get_info(device)
     available = free + torch.cuda.memory_reserved(device) - torch.cuda.memory_allocated(device)
     return device if required_bytes < 0.5 * available else torch.device('cpu')
+
+
+def _get_step(chunk_size: int, num_overlap: Union[int, float]) -> int:
+    """
+    Distance between the starts of two chunks, so that every sample is processed `num_overlap` times on average.
+
+    2 means that chunks overlap by a half, 1.1 that they overlap by about a tenth of their size.
+    """
+    if num_overlap < 1:
+        raise ValueError(f"num_overlap is {num_overlap}, but it can't be below 1: some samples would be skipped")
+    return int(chunk_size // num_overlap)
 
 
 def _getWindowingArray(window_size: int, fade_size: int) -> torch.Tensor:

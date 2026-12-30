@@ -18,7 +18,7 @@ import torch.distributed as dist
 from pathlib import Path
 from utils.settings import get_model_from_config, logging, write_results_in_file, parse_args_valid
 from utils.audio_utils import normalize_audio, denormalize_audio, read_audio_transposed, \
-    draw_2_mel_spectrogram
+    draw_2_mel_spectrogram, mono_to_stereo
 from utils.model_utils import demix, prefer_target_instrument, apply_tta, load_start_checkpoint, compile_model, half_model
 from utils.metrics import get_metrics
 
@@ -272,6 +272,7 @@ def process_audio_files(
     for path in mixture_paths:
         start_time = time.time()
         mix, sr = read_audio_transposed(path)
+        mix = mono_to_stereo(mix, config)
         mix_orig = mix.copy()
         folder = os.path.dirname(path)
         real_instruments = get_instruments(folder)
@@ -313,6 +314,7 @@ def process_audio_files(
                 # other = mix - vocals
                 track, sr1 = read_audio_transposed(f"{folder}/vocals.{extension}")
                 track = mix_orig - track
+            track = mono_to_stereo(track, config)
 
             estimates = waveforms_orig[instr]
 
