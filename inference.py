@@ -6,6 +6,9 @@ import librosa
 import sys
 import os
 import glob
+from collections import Counter, defaultdict
+from contextlib import suppress
+
 import torch
 import soundfile as sf
 import numpy as np
@@ -61,6 +64,39 @@ def replace_chunk_settings(config: dict, num_overlap: float | None, chunk_size: 
         config.inference.chunk_size = chunk_size
 
 
+def _default_output_dirs(paths: list[str], input_folder: str) -> dict[str, str]:
+    """Keep subdirectories only for tracks with the same name."""
+    by_name = defaultdict(list)
+    for path in paths:
+        name = os.path.splitext(os.path.basename(path))[0]
+        by_name[name.lower()].append(path)
+
+    folders = {}
+    for group in by_name.values():
+        if len(group) == 1:
+            continue
+        # Ignore sidecars like song.txt here. The normal load reports unreadable files.
+        tracks = {}
+        for path in group:
+            with suppress(Exception):
+                librosa.get_samplerate(path)
+                tracks[path] = os.path.splitext(os.path.relpath(path, input_folder))[0]
+        if len(tracks) > 1:
+            folders.update(tracks)
+
+    # Distinguish formats in the same directory without taking a name like song_wav.
+    counts = Counter(folder.lower() for folder in folders.values())
+    reserved = by_name.keys() | counts.keys()
+    for path, folder in folders.items():
+        if counts[folder.lower()] > 1:
+            folder += '_' + os.path.splitext(path)[1][1:]
+            while folder.lower() in reserved:
+                folder += '_'
+            folders[path] = folder
+            reserved.add(folder.lower())
+    return folders
+
+
 def run_folder(
     model: "torch.nn.Module",
     args: "argparse.Namespace",
@@ -111,6 +147,9 @@ def run_folder(
     if selected_instruments is not None:
         validate_selected_instruments(config, selected_instruments, args.extract_instrumental)
     os.makedirs(args.store_dir, exist_ok=True)
+
+    default_dirs = _default_output_dirs(mixture_paths, args.input_folder) if args.filename_template is None else {}
+    written = set()
 
     # Wrap paths with progress bar if not in verbose mode
     if not verbose:
@@ -210,10 +249,10 @@ def run_folder(
 
             # Generate output directory structure using relative paths
             dirnames, fname = format_filename(
-                args.filename_template,
+                args.filename_template if args.filename_template is not None else '{file_name}/{instr}',
                 instr=instr,
                 start_time=int(start_time),
-                file_name=file_name,
+                file_name=default_dirs.get(path, file_name),
                 dir_name=dir_name,
                 model_type=args.model_type,
                 model=os.path.splitext(
@@ -226,6 +265,11 @@ def run_folder(
             os.makedirs(output_dir, exist_ok=True)
 
             output_path: str = os.path.join(output_dir, f"{fname}.{codec}")
+            if args.filename_template is not None:
+                key = os.path.normpath(output_path).lower()
+                if key in written:
+                    print(f"Warning: overwriting {output_path}. Consider adding {{dir_name}} to --filename_template.")
+                written.add(key)
             sf.write(output_path, estimates.T, sr, subtype=subtype)
 
             # Draw and save spectrogram if enabled
