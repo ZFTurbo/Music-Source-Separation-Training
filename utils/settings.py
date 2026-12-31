@@ -311,8 +311,9 @@ def parse_args_inference(dict_args: Union[Dict, None]) -> argparse.Namespace:
     parser.add_argument("--mix_consistency", type=str, choices=['waveform', 'stft'], default=None,
                         help="Apply mixture consistency to the separated stems: 'waveform' for time-domain energy sharing, 'stft' for STFT band correlation.")
     parser.add_argument("--lora_checkpoint_peft", type=str, default='', help="Initial checkpoint to LoRA weights")
-    parser.add_argument("--filename_template", type=str, default='{file_name}/{instr}',
-                        help="Output filename template, without extension, using '/' for subdirectories. Default: '{file_name}/{instr}'")
+    parser.add_argument("--filename_template", type=str, default=None,
+                        help="Output path without extension. Default: '{file_name}/{instr}' with '{dir_name}'"
+                             " added for repeated names.")
     parser.add_argument("--lora_checkpoint_loralib", type=str, default='', help="Initial checkpoint to LoRA weights")
     if dict_args is not None:
         args = parser.parse_args([])
