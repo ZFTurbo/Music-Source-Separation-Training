@@ -26,6 +26,11 @@ python inference.py --model_type bs_roformer --config_path piano/piano.yaml --st
 
 The result is `output/<song>/piano.wav`.
 
+You can also pass the original config and complete checkpoint to `inference.py --instruments piano`.
+For models with separate masks, inference memory-maps modern PyTorch checkpoints so unused
+instruments can be discarded without copying all their weights into RAM. Older checkpoints
+still load normally. A smaller checkpoint also saves disk space.
+
 ## Options
 
 They all work with other models and instruments, but were only measured on the piano of this model. Without them,
