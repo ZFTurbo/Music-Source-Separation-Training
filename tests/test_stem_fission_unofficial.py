@@ -88,6 +88,18 @@ def test_single_pass_checkpoint_loads_into_mimo_model_unchanged(audio):
         assert torch.allclose(mimo(audio), single(audio), atol=1e-6)
 
 
+def test_detach_passes(audio):
+    # with a loss on the last pass only, the embedding of the first pass gets a gradient only through the estimates
+    grads = []
+    for detach in (True, False):
+        torch.manual_seed(0)
+        model = StemFission(**tiny_kwargs(num_passes=2, pass_loss_weights=[0, 1], detach_passes=detach)).train()
+        torch.nn.init.normal_(model.feedback_proj[0].weight, std=0.1)
+        model(audio, torch.zeros_like(audio)).backward()
+        grads.append(model.pass_emb.grad.view(2, -1)[0].abs().sum().item())
+    assert grads[0] == 0 and grads[1] > 0
+
+
 @pytest.mark.parametrize("num_passes", [1, 3])
 def test_training_step(audio, num_passes):
     torch.manual_seed(0)

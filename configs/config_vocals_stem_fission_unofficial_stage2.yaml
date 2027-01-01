@@ -47,6 +47,7 @@ model:
   # MIMO refinement: 3 passes, loss weights 1:2:3. Feedback projections and pass embeddings are
   # zero-initialised, so the Stage 1 EMA checkpoint loads unchanged (--start_check_point).
   num_passes: 3
+  detach_passes: true       # no gradient between passes, as in the code of the MIMO authors
   pass_loss_weights: [1, 2, 3]
   inference_passes: 3
   mixture_consistency: true

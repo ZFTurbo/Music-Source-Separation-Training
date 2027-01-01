@@ -130,6 +130,9 @@ have about 7.4M parameters (the paper reports 8.0M).
   loads into the multi-pass model and produces identical output at step 0.
 - With `num_stems > 1`, mixture consistency is applied after every pass:
   `ŝᵢ += (x − Σŝ)/n`.
+- With `detach_passes: true` (default), a pass gets no gradient from the later ones. The paper does not say how the authors
+  did it. The [code](https://github.com/SonyResearch/mimo-audio-separation) of the original MIMO paper detaches the
+  estimates between passes.
 - At inference, passes beyond the trained number reuse the last pass embedding, as in the paper.
 
 ### Loss
@@ -268,6 +271,7 @@ python inference.py --model_type stem_fission_unofficial \
 | `cond_pool_channels` | 128 | channels per frequency band after pooling |
 | `adapter_hidden`, `adapter_kernel` | 512, 3 | adapter MLP width, depthwise kernel |
 | `num_passes` | 1 | MIMO passes during training (3 in Stages 2–3) |
+| `detach_passes` | `true` | no gradient between passes |
 | `inference_passes` | `null` | passes at inference (default: `num_passes`) |
 | `pass_loss_weights` | 1..P | per-pass loss weights |
 | `mixture_consistency` | true | for `num_stems > 1` |

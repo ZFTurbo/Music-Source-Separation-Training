@@ -26,7 +26,7 @@ model:
   heads: 8
   dim_head: 64
   ff_mult: 4
-  use_torch_checkpoint: true  # separation net, SD encoder and decoders; peak at batch 2: 4.3 GiB (1 pass), 7.9 GiB (3 passes)
+  use_torch_checkpoint: true  # separation net, SD encoder and decoders; peak at batch 2: 4.4 GiB (1 pass), 8.4 GiB (3 passes)
   # frozen PupuM2D-Huge conditioning (directory with args.json and checkpoint/*/model.safetensors)
   use_conditioning: true
   pupum2d_checkpoint: pretrained/PupuM2D/pupum2dV2_25hz_huge  # relative to the repo root, see docs/stem_fission_unofficial.md
@@ -36,8 +36,9 @@ model:
   cond_pool_channels: 128   # 8 bands x 128 = 1024 channels per state
   adapter_hidden: 256       # 7 adapters (num_dplayer + 1), ~0.33M parameters each
   adapter_kernel: 3
-  # MIMO refinement (Stem Fission Stage 2): set num_passes: 3 and pass_loss_weights: [1, 2, 3]
+  # MIMO refinement (arXiv:2609.07226): set num_passes: 3 and pass_loss_weights: [1, 2, 3]
   num_passes: 1
+  detach_passes: true       # no gradient between passes, as in the code of the MIMO authors
   # loss: waveform L1 + multi-resolution complex STFT L1 (as sc_former)
   multi_stft_resolution_loss_weight: 1.0
   multi_stft_resolutions_window_sizes: [4096, 2048, 1024, 512, 256]

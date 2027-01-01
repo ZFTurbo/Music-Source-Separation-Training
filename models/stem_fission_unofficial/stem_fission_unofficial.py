@@ -100,6 +100,7 @@ class StemFission(nn.Module):
             num_passes: int = 1,
             inference_passes: Optional[int] = None,
             pass_loss_weights: Optional[Sequence[float]] = None,
+            detach_passes: bool = True,
             mixture_consistency: bool = True,
             # loss
             multi_stft_resolution_loss_weight: float = 1.0,
@@ -155,6 +156,7 @@ class StemFission(nn.Module):
         # MIMO
         self.num_passes = num_passes
         self.inference_passes = inference_passes
+        self.detach_passes = detach_passes
         self.mixture_consistency = mixture_consistency
         w = list(pass_loss_weights) if pass_loss_weights else list(range(1, num_passes + 1))
         assert len(w) == num_passes, 'pass_loss_weights must have num_passes entries'
@@ -258,7 +260,7 @@ class StemFission(nn.Module):
             if self.num_passes > 1:
                 x = x + self.pass_emb.view(self.num_passes, self.dim)[min(k, self.num_passes - 1)].to(x.dtype)
                 if est is not None:
-                    x = x + self._feedback(est)
+                    x = x + self._feedback(est.detach() if self.detach_passes else est)
             x = self._core(x, cond_adds)
             masks = self.back(x, bin_feats, use_checkpoint=ckpt_front)  # (B, T, F, n*S*2)
             masks = rearrange(masks.float(), 'b t f (n s c) -> b n s f t c', n=self.num_stems, s=s, c=2)

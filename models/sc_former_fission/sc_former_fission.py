@@ -1,7 +1,7 @@
 """
 SC-Former Fission: SC-Former (`sc_former`) conditioned on frozen PupuM2D embeddings, the way
 Stem Fission (arXiv:2612.27694) conditions its Mel-Band RoFormer. Not from the paper: the backbone
-is SC-Former, only the conditioning (and optional MIMO refinement) is taken from Stem Fission.
+is SC-Former, only the conditioning is taken from Stem Fission.
 
   mixture (B, 2, N) 44.1 kHz
    |-- SC-Former STFT (n_fft 4096, hop 1024 -> 43 Hz) --> first_conv --> SD encoder
@@ -11,6 +11,13 @@ is SC-Former, only the conditioning (and optional MIMO refinement) is taken from
    '-- num_dplayer + 1 gated adapters: one before each dual-path layer and one after the net,
        output broadcast to all frequency positions. Before an odd layer the adapter output goes
        through the same RFFT as the features (it is linear, so this equals adding it in time).
+
+Optional MIMO refinement (num_passes > 1) follows Ikemiya et al. (arXiv:2609.07226,
+https://github.com/SonyResearch/mimo-audio-separation). The network gets estimates of all K sources instead of
+the mixture, starting from mixture / K, and returns better ones:
+  s_k = sum_j mask_kj * s_j,  then  s_k += (mixture - sum_j s_j) / K  after every pass.
+With one source, the rest of the mixture is the second one (K = 2). The estimates add up to the mixture, so
+the input layer and the masks of SC-Former are kept and MIMO only adds their difference between the inputs j.
 
 All new parameters start at zero, so the model reproduces a plain SC-Former at init and a trained
 `sc_former` checkpoint can be fine-tuned with conditioning (missing keys are the new modules).
@@ -25,7 +32,7 @@ import torch.nn.functional as F
 from einops import rearrange
 from torch.utils.checkpoint import checkpoint
 
-from models.sc_former.sc_former import SCFormer, autocast_disabled, complex_l1_loss
+from models.sc_former.sc_former import SCFormer, SUlayer, autocast_disabled, complex_l1_loss
 from models.stem_fission_unofficial.pupum2d_features import get_feature_extractor, align_to_frames, encoder_dims
 from models.stem_fission_unofficial.stem_fission_unofficial import CondAdapter
 
@@ -50,6 +57,8 @@ class SCFormerFission(SCFormer):
             num_passes: int = 1,
             inference_passes: Optional[int] = None,
             pass_loss_weights: Optional[Sequence[float]] = None,
+            detach_passes: bool = True,  # no gradient from a pass to the previous ones
+            residual_source: Optional[bool] = None,  # mixture minus `sources` as one more source; None: if 1 source
             **sc_former_kwargs,
     ):
         super().__init__(**sc_former_kwargs)
@@ -74,17 +83,28 @@ class SCFormerFission(SCFormer):
                 for _ in range(self.separation_net.num_layers + 1)
             ])
 
-        # MIMO: pass k > 0 also sees the previous estimates of all sources (zero-initialised)
+        # MIMO refinement (zero-initialised)
         self.num_passes = num_passes
         self.inference_passes = inference_passes
         w = list(pass_loss_weights) if pass_loss_weights else list(range(1, num_passes + 1))
         assert len(w) == num_passes, 'pass_loss_weights must have num_passes entries'
         self.pass_loss_weights = w
+        self.detach_passes = detach_passes
+        self.residual_source = len(self.sources) == 1 if residual_source is None else residual_source
+        self.num_estimates = len(self.sources) + int(self.residual_source)  # K
         if num_passes > 1:
+            if self.num_estimates < 2:
+                raise ValueError('MIMO refinement needs at least 2 sources, set residual_source: true')
             self.pass_emb = nn.Parameter(torch.zeros(num_passes * self.dims[0]))  # flat -> AdamW under Muon
-            self.feedback_conv = nn.Conv2d(len(self.sources) * self.audio_channels * 2, self.dims[0], 1)
-            nn.init.zeros_(self.feedback_conv.weight)
-            nn.init.zeros_(self.feedback_conv.bias)
+            # with first_conv: one input layer that sees every estimate
+            self.feedback_conv = nn.Conv2d(self.num_estimates * self.audio_channels * 2, self.dims[0], 1, bias=False)
+            # with the last layer of every decoder: masks of this source (and of the residual) for every estimate
+            self.mask_rows = 1 + int(self.residual_source)
+            mask_channels = self.mask_rows * self.num_estimates * self.audio_channels * 4
+            self.mimo_masks = nn.ModuleDict({source: SUlayer(self.dims[1], mask_channels, self.band_configs)
+                                             for source in self.sources})
+            for parameter in [*self.feedback_conv.parameters(), *self.mimo_masks.parameters()]:
+                nn.init.zeros_(parameter)
 
     # ------------------------------------------------------------------ helpers
     def _ckpt(self, fn, *args):
@@ -93,8 +113,9 @@ class SCFormerFission(SCFormer):
         return fn(*args)
 
     @staticmethod
-    def _decode_level(fusion_layer, su_layer, lengths, original_lengths, y, skip):
-        return su_layer(fusion_layer(y, skip), lengths, original_lengths)
+    def _decode_level(fusion_layer, su_layers, lengths, original_lengths, y, skip):
+        y = fusion_layer(y, skip)
+        return [su_layer(y, lengths, original_lengths) for su_layer in su_layers]
 
     def _frame_time_offset(self) -> float:
         """Centre of STFT frame 0 in seconds: the signal is left-padded by nfft - hop, center=False."""
@@ -134,13 +155,37 @@ class SCFormerFission(SCFormer):
             x = x + self._as_feature(cond_adds[-1], net.num_layers % 2 == 1, x.dtype)
         return x
 
-    def _feedback(self, est, stem_ids):
-        """est: complex (B, n_active, C, F, T) -> additive input features (zero at init).
-        Sources not computed in this step (active_stem_ids) are fed as zeros."""
-        b, _, c, f, t = est.shape
-        full = est.new_zeros(b, len(self.sources), c, f, t)
-        full[:, stem_ids] = est
-        return self.feedback_conv(rearrange(torch.view_as_real(full), 'b n c f t r -> b (n c r) f t'))
+    def _decode(self, h, source, skips, lengths, original_lengths, mimo):
+        """SC-Former mask of `source` (B, C*2, F, T), and with MIMO also the mask differences (B, rows*K*C*2, F, T)."""
+        outputs = [h]
+        for level, (fusion_layer, su_layer) in enumerate(self.decoders[source]):
+            depth = len(skips) - 1 - level
+            su_layers = [su_layer]
+            if mimo and depth == 0:
+                su_layers.append(self.mimo_masks[source])
+            outputs = self._ckpt(partial(self._decode_level, fusion_layer, su_layers, lengths[depth],
+                                         original_lengths[depth]), outputs[0], skips[depth])
+        return [F.glu(y, dim=1) for y in outputs]
+
+    def _complex_masks(self, mask, *shape):
+        """(B, prod(shape)*C*2, F, T) -> complex (B, *shape, C, F, T)"""
+        mask = mask.float().unflatten(1, (*shape, self.audio_channels, 2)).movedim(-3, -1)
+        return torch.view_as_complex(mask.contiguous())
+
+    def _mix_estimates(self, spec, est, masks):
+        """One MIMO step: complex mixture (B, C, F, T) and estimates (B, K, C, F, T) -> new estimates.
+        sum_j mask_kj * est_j with mask_kj = mask_k + difference_kj, where sum_j est_j is the mixture."""
+        new, rest = [], spec
+        for mask, difference in masks:
+            direct = self._complex_masks(mask) * spec
+            rows = (self._complex_masks(difference, self.mask_rows, self.num_estimates) * est.unsqueeze(1)).sum(2)
+            new.append(direct + rows[:, 0])
+            if self.residual_source:
+                rest = rest - direct + rows[:, 1]
+        if self.residual_source:
+            new.append(rest)
+        new = torch.stack(new, dim=1)
+        return new + (spec - new.sum(1)).unsqueeze(1) / self.num_estimates  # mixture consistency
 
     # ------------------------------------------------------------------ forward
     def forward(self, x, target=None, active_stem_ids=None, return_loss_breakdown=False):
@@ -163,14 +208,17 @@ class SCFormerFission(SCFormer):
         stem_ids = list(range(len(self.sources))) if active_stem_ids is None else list(active_stem_ids)
         passes = self.num_passes if self.training else (self.inference_passes or self.num_passes)
 
-        estimates, est = [], None
+        mimo = self.num_passes > 1
+        if mimo:
+            est = (spec / self.num_estimates).unsqueeze(1).expand(-1, self.num_estimates, -1, -1, -1)
+
+        recons = []  # audio of `stem_ids` after every pass
         for k in range(passes):
             h = self.first_conv(mix_in)
-            if self.num_passes > 1:
+            if mimo:
                 emb = self.pass_emb.view(self.num_passes, -1)[min(k, self.num_passes - 1)]
                 h = h + emb.view(1, -1, 1, 1).to(h.dtype)
-                if est is not None:
-                    h = h + self._feedback(est, stem_ids)
+                h = h + self.feedback_conv(rearrange(torch.view_as_real(est), 'b k c f t r -> b (k c r) f t'))
 
             skips, lengths, original_lengths = [], [], []
             for sd_layer in self.encoder:  # full-resolution levels: checkpointed too (MIMO keeps every pass)
@@ -181,25 +229,23 @@ class SCFormerFission(SCFormer):
 
             h = self._separate(h, cond_adds)
 
-            masks = []
-            for source in [self.sources[i] for i in stem_ids]:
-                y = h
-                for level, (fusion_layer, su_layer) in enumerate(self.decoders[source]):
-                    depth = len(skips) - 1 - level
-                    y = self._ckpt(partial(self._decode_level, fusion_layer, su_layer, lengths[depth],
-                                           original_lengths[depth]), y, skips[depth])
-                masks.append(F.glu(y, dim=1))
+            # a MIMO step needs all the sources, also those that are not returned
+            masks = [self._decode(h, self.sources[i], skips, lengths, original_lengths, mimo)
+                     for i in (range(len(self.sources)) if mimo else stem_ids)]
 
             with autocast_disabled(device):
-                mask = torch.stack(masks, dim=1).to(spec.real.dtype)
-                mask = mask.view(B, len(stem_ids), self.audio_channels, 2, *mask.shape[-2:])
-                mask = torch.view_as_complex(mask.permute(0, 1, 2, 4, 5, 3).contiguous())
-                est = spec.unsqueeze(1) * mask  # (B, n_active, C, F, T)
-            estimates.append(est)
+                if not mimo:
+                    est = torch.stack([self._complex_masks(mask) for mask, in masks], dim=1) * spec.unsqueeze(1)
+                    recons.append(self.istft(est, L))
+                    continue
+                audio = self.istft(self._mix_estimates(spec, est, masks), L)  # (B, K, C, L)
+                recons.append(audio[:, stem_ids])
+                if k + 1 < passes:
+                    audio = audio.detach() if self.detach_passes else audio
+                    est = self.stft(audio.flatten(1, 2), frames).unflatten(1, (self.num_estimates, -1))
 
         if target is None:
-            with autocast_disabled(device):
-                return self.istft(estimates[-1], L)
+            return recons[-1]
 
         if target.ndim == 2:
             target = rearrange(target, '... t -> ... 1 t')
@@ -207,9 +253,7 @@ class SCFormerFission(SCFormer):
 
         total, l1_sum, stft_sum = 0., 0., 0.
         wsum = float(sum(self.pass_loss_weights[:passes]))
-        for k, est_k in enumerate(estimates):
-            with autocast_disabled(device):
-                recon = self.istft(est_k, L)
+        for k, recon in enumerate(recons):
             l1, mr = self._loss(recon, target_sel[..., :recon.shape[-1]], device)
             w = self.pass_loss_weights[k] / wsum
             total = total + w * (l1 + self.multi_stft_resolution_loss_weight * mr)
