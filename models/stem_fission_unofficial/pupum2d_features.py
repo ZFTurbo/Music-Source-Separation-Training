@@ -151,14 +151,17 @@ class PupuM2DFeatureExtractor(nn.Module):
         through the final norm of the encoder, and the states are NOT layer-normalized here, the caller does it
         after the interpolation.
         """
-        if audio.ndim == 3:
-            audio = audio.float().mean(1)
-        audio = self._resample(audio.float(), sr_in)
-        mult = self.hop * self.patch_size[0]
-        n = audio.shape[-1]
-        if n % mult:
-            audio = F.pad(audio, (0, mult - n % mult))
-        mel = self.log_mel(audio)
+        # Training and demix call the model under autocast: without this the resampler (conv1d) and the mel filters
+        # (matmul) run in fp16 / bf16 and add rounding noise to the log-mel. Only the transformer below uses autocast
+        with torch.autocast(device_type=audio.device.type, enabled=False):
+            if audio.ndim == 3:
+                audio = audio.float().mean(1)
+            audio = self._resample(audio.float(), sr_in)
+            mult = self.hop * self.patch_size[0]
+            n = audio.shape[-1]
+            if n % mult:
+                audio = F.pad(audio, (0, mult - n % mult))
+            mel = self.log_mel(audio)
 
         b = mel.shape[0]
         with torch.autocast(device_type=mel.device.type, dtype=autocast_dtype,
