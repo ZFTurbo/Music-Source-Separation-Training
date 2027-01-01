@@ -7,7 +7,7 @@ is SC-Former, only the conditioning (and optional MIMO refinement) is taken from
    |-- SC-Former STFT (n_fft 4096, hop 1024 -> 43 Hz) --> first_conv --> SD encoder
    |       --> separation net: dual-path layers, even ones on frames (C ch, T frames),
    |           odd ones on the RFFT over time (2C ch, T/2+1 bins) --> per-source decoders --> masks
-   |-- frozen PupuM2D-Huge --> 33 hidden states, 8 bands x 128 ch, LayerNorm, 25 Hz -> STFT frames
+   |-- frozen PupuM2D-Huge --> 33 hidden states, 8 bands x 128 ch, 25 Hz -> STFT frames, LayerNorm
    '-- num_dplayer + 1 gated adapters: one before each dual-path layer and one after the net,
        output broadcast to all frequency positions. Before an odd layer the adapter output goes
        through the same RFFT as the features (it is linear, so this equals adding it in time).
@@ -107,9 +107,10 @@ class SCFormerFission(SCFormer):
         enc = get_feature_extractor(self.pupum2d_checkpoint, enc_device, self.pupum2d_branch,
                                     self.pupum2d_model_overrides, self.pupum2d_preprocess_overrides,
                                     dtype=self.pupum2d_weights_dtype if enc_device.type == 'cuda' else torch.float32)
-        states, t0 = enc(raw_audio.to(enc_device), self.sample_rate, self.cond_pool_channels)
+        states, t0 = enc(raw_audio.to(enc_device), self.sample_rate, self.cond_pool_channels, official=True)
         states = align_to_frames(states, t0, enc.frame_rate, n_frames, self.sample_rate / self.hop_length,
                                  t_out0=self._frame_time_offset())
+        states = F.layer_norm(states, states.shape[-1:])  # after the interpolation, as in the released Stem Fission
         return states.to(out_device, non_blocking=True)
 
     @staticmethod

@@ -120,6 +120,34 @@ def test_conditioning_is_aligned_to_sc_former_frame_centres():
     assert torch.allclose(out, expected.clamp(min=t0, max=t0 + 39 / rate_in), atol=1e-6)
 
 
+def test_features_match_the_released_encoder():
+    from models.stem_fission.encoder import AudioEncoder, EncoderConfig
+
+    torch.manual_seed(0)
+    model = SCFormerFission(**fission_kwargs(
+        cond_pool_channels=128, hop_size=441, nfft=882,  # nfft = 2 hops: frame 0 at 0 s
+        pupum2d_model_overrides=dict(embed_dim=128, depth=2, num_heads=2)))
+    audio = torch.randn(1, 2, 44100) * 0.1
+    n_frames = 100  # the released code works at 100 frames per second
+    with torch.no_grad():
+        ours = model._conditioning(audio, n_frames)
+        encoder = pf.get_feature_extractor(None, torch.device("cpu"), "student", model.pupum2d_model_overrides, {},
+                                           dtype=torch.float32)
+        names = {"patch_embed.proj": "patch_embedding", "patch_embed.norm_layer": "patch_norm", "student.": "",
+                 "norm1": "attention_norm", "attn.proj": "attention_out", "attn.qkv": "qkv",
+                 "norm2": "feed_forward_norm", "mlp.fc1": "feed_forward_in", "mlp.fc2": "feed_forward_out"}
+        weights = {}
+        for key, value in encoder.state_dict().items():
+            for old, new in names.items():
+                key = key.replace(old, new)
+            weights[key] = value
+        released = AudioEncoder(EncoderConfig(dim=128, depth=2, heads=2)).eval()
+        released.load_state_dict(weights)
+        expected = released(audio).transpose(1, 2)
+    assert ours.shape == expected.shape == (1, 3, n_frames, 1024)
+    torch.testing.assert_close(ours, expected, atol=1e-3, rtol=0)
+
+
 def test_get_model_from_config(tmp_path):
     from utils.settings import INTERNAL_LOSS_MODELS, get_model_from_config
 
