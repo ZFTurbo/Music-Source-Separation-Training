@@ -73,7 +73,7 @@ class _Encoder(nn.Module):
                      swiglu_mlp=use_swiglu, init_values=None, qk_norm=qk_norm)
             for _ in range(depth)
         ])
-        self.norm = nn.LayerNorm(embed_dim)  # loaded for completeness, not used for features
+        self.norm = nn.LayerNorm(embed_dim)  # used only for official features
 
 
 class PupuM2DFeatureExtractor(nn.Module):
@@ -141,11 +141,15 @@ class PupuM2DFeatureExtractor(nn.Module):
     # ---------------------------------------------------------------- features
     @torch.no_grad()
     def forward(self, audio: torch.Tensor, sr_in: int, pool_channels: int = 128,
-                autocast_dtype: Optional[torch.dtype] = torch.bfloat16) -> Tuple[torch.Tensor, float]:
+                autocast_dtype: Optional[torch.dtype] = torch.bfloat16,
+                official: bool = False) -> Tuple[torch.Tensor, float]:
         """
         audio: (B, C, N) or (B, N) at sr_in.
         Returns hidden states (B, depth+1, T_p, F_p * pool_channels) in float32, layer-normalized,
         on the native 25 Hz patch grid, plus the time (s) of the centre of patch 0.
+        official=True follows the released Stem Fission code (models/stem_fission/encoder.py): the last state goes
+        through the final norm of the encoder, and the states are NOT layer-normalized here, the caller does it
+        after the interpolation.
         """
         if audio.ndim == 3:
             audio = audio.float().mean(1)
@@ -165,15 +169,19 @@ class PupuM2DFeatureExtractor(nn.Module):
             for blk in self.student.blocks:
                 x = blk(x, rope=rope)
                 states.append(x)
+            if official:
+                states[-1] = self.student.norm(x)
 
         assert self.embed_dim % pool_channels == 0, 'embed_dim must be divisible by pool_channels'
         pooled = []
         for h in states:
             h = h.float().view(b, tp, fp, pool_channels, self.embed_dim // pool_channels).mean(-1)
             h = h.reshape(b, tp, fp * pool_channels)
-            pooled.append(F.layer_norm(h, (h.shape[-1],)))
+            pooled.append(h if official else F.layer_norm(h, (h.shape[-1],)))
         # patch t covers mel frames 4t..4t+3; mel frame i is centred at (i*hop + hop/2) samples
         t0 = (self.patch_size[0] / 2) * self.hop / self.sample_rate
+        if official:
+            t0 -= 0.5 / self.sample_rate  # the released code counts to the middle of samples 0..959
         return torch.stack(pooled, dim=1), t0
 
 

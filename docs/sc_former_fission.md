@@ -12,7 +12,7 @@ SC-Former (`sc_former`) with the conditioning from Stem Fission ([arXiv 2612.276
 and only the conditioning is taken from Stem Fission. The paper's results do not apply to this model, and no
 trained weights are provided.
 
-For the encoder, the adapters and the weights setup, see [Stem Fission](stem_fission_unofficial.md).
+For the encoder, the adapters and the weights setup, see [Stem Fission (unofficial)](stem_fission_unofficial.md).
 
 ## Why
 
@@ -36,7 +36,7 @@ initialisation:
 mixture (B, 2, N) 44.1 kHz
  |-- STFT (n_fft 4096, hop 1024 -> 43 Hz, 348 frames per 8 s) --> first_conv --> SD encoder
  |     --> separation net (6 dual-path layers on (B, 128, 90, 348)) --> one decoder per source --> masks
- |-- frozen PupuM2D-Huge --> 33 hidden states, 8 bands x 128 ch, LayerNorm, 25 Hz -> STFT frames
+ |-- frozen PupuM2D-Huge --> 33 hidden states, 8 bands x 128 ch, 25 Hz -> STFT frames, LayerNorm
  '-- 7 gated adapters: before each dual-path layer and after the net,
      each output broadcast to all 90 frequency positions
 ```
@@ -53,6 +53,15 @@ SC-Former's separation net alternates two domains:
 **How odd layers get the features.** Before an odd layer, the adapter output goes through the same RFFT, real
 and imaginary parts concatenated. The RFFT is linear, so this is the same as adding the features on frames
 just before the conversion. `num_dplayer` must stay even, as in `sc_former`.
+
+### Encoder features
+
+The hidden states are processed as in the authors' [released code](stem_fission.md): the last state goes through the
+final LayerNorm of the encoder, and every state is layer-normalized after the interpolation to STFT frames. The encoder is
+the same too: the released v1-Large encoder file holds the same weights as the `student` branch of PupuM2D-Huge.
+
+[`stem_fission_unofficial`](stem_fission_unofficial.md) differs here: it has no final LayerNorm, and it normalizes the
+states before the interpolation.
 
 ### Frame alignment
 
@@ -185,6 +194,7 @@ Computing the PupuM2D features alone takes about 110 ms in bf16.
   - a 1-pass checkpoint loads into the 3-pass model unchanged;
   - a training step gives gradients for all gates;
   - frame times are aligned correctly;
+  - the features equal those of the released encoder code for the same weights;
   - `get_model_from_config` builds the model;
   - the shipped config matches the `sc_former` layout.
 - **Real weights.** With the PupuM2D-Huge weights on real music:
