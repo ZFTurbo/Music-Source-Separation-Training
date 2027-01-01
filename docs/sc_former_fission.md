@@ -80,13 +80,26 @@ gives 7 × 0.33M = 2.3M adapter parameters on top of SC-Former's 12.5M (vocals).
 
 ### MIMO refinement
 
-Set `num_passes: 3` and `pass_loss_weights: [1, 2, 3]` (the Stem Fission Stage 2 settings).
+Set `num_passes: 3` and `pass_loss_weights: [1, 2, 3]`. The model then refines its own estimates, as in
+[Iterative Audio Separation with Mixture Consistency via MIMO Model Extension](https://arxiv.org/abs/2609.07226)
+([code](https://github.com/SonyResearch/mimo-audio-separation)):
 
-- **Feedback.** Pass `k > 0` adds a zero-initialised 1×1 convolution of the previous estimates (complex
-  spectra of all sources) to the `first_conv` output, plus a zero-initialised per-pass embedding.
-- **Cost.** The whole network, from the encoder to the decoders, runs once per pass.
-- **Upgrading.** A single-pass checkpoint loads into a multi-pass model unchanged.
-- **`active_stem_ids`.** When it is used, sources that are not computed are fed back as zeros.
+- **Input.** Every pass gets estimates of all K sources instead of the mixture. The first pass gets mixture / K for each.
+- **Residual source.** A model with one source gets the rest of the mixture as the second one, K = 2. Only the sources of
+  the config are returned. For several sources that do not cover the mixture, set `residual_source: true`.
+- **Masks.** There are K × K complex masks: every new estimate is a masked sum of all the previous ones.
+- **Mixture consistency.** After every pass, `(mixture - sum of estimates) / K` is added to each estimate.
+- **Gradient.** With `detach_passes: true`, a pass gets no gradient from the later ones. Neither paper mentions this, but
+  the code of the MIMO authors does it. `false` lets the gradient through all passes.
+- **Pass embedding.** A learned vector per pass is added after the input layer. Passes beyond the trained ones reuse the last.
+
+**Upgrading.** The input layer and the last decoder layer are extended by parallel zero-initialised layers (0.09M
+parameters for vocals). A single-pass checkpoint loads into a multi-pass model, and with a residual source the output is
+unchanged. Without one (several sources that cover the mixture), the projection changes it from the start.
+
+**Cost.** The whole network, from the encoder to the decoders, runs once per pass. The PupuM2D features are computed once.
+
+**Not taken from the MIMO paper:** the discriminator and the peak normalisation of the input.
 
 ### Loss
 
@@ -164,6 +177,8 @@ covers the SD encoder and the decoders.
 | `num_passes` | 1 | MIMO passes during training. |
 | `inference_passes` | null | Passes at inference; `null` means `num_passes`. |
 | `pass_loss_weights` | 1..num_passes | Loss weight of each pass. |
+| `detach_passes` | true | No gradient between MIMO passes. |
+| `residual_source` | null | Use the rest of the mixture as one more MIMO source. `null`: only if the model has one source. |
 
 ## Memory and speed
 
@@ -172,17 +187,17 @@ allocated memory.
 
 | Setup | Peak memory | Time per step |
 |---|---|---|
-| `sc_former` (reference), batch 2 | 5.2 GiB | 0.79 s |
-| 1 pass, batch 2 | 4.3 GiB | 1.08 s |
-| 1 pass, batch 4 | 7.5 GiB | 2.09 s |
-| 3 passes, batch 1 | 4.8 GiB | 1.60 s |
-| 3 passes, batch 2 | 7.9 GiB | 2.81 s |
+| `sc_former` (reference), batch 2 | 5.3 GiB | 0.79 s |
+| 1 pass, batch 2 | 4.4 GiB | 1.08 s |
+| 1 pass, batch 4 | 7.6 GiB | 2.12 s |
+| 3 passes, batch 1 | 5.2 GiB | 1.66 s |
+| 3 passes, batch 2 | 8.4 GiB | 3.19 s |
 
 **Without checkpointing.** Even plain `sc_former` needs more than 12 GiB at batch 2. Keep
 `use_torch_checkpoint: true` on 16 GB cards.
 
-**Inference.** For one 8 s chunk in fp32, `sc_former` takes 207 ms and `sc_former_fission` takes 331 ms.
-Computing the PupuM2D features alone takes about 110 ms in bf16.
+**Inference.** For one 8 s chunk in fp32, `sc_former` takes 205 ms and `sc_former_fission` takes 331 ms, or
+864 ms with 3 passes. Computing the PupuM2D features alone takes about 110 ms in bf16.
 
 ## Verification
 
@@ -192,6 +207,7 @@ Computing the PupuM2D features alone takes about 110 ms in bf16.
   - the encoder is not in the `state_dict`;
   - injecting before odd layers equals injecting before the RFFT;
   - a 1-pass checkpoint loads into the 3-pass model unchanged;
+  - the MIMO estimates add up to the mixture, and `detach_passes` stops the gradient between passes;
   - a training step gives gradients for all gates;
   - frame times are aligned correctly;
   - the features equal those of the released encoder code for the same weights;

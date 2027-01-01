@@ -88,10 +88,70 @@ def test_single_pass_checkpoint_loads_into_mimo_model_unchanged(audio):
     single = SCFormerFission(**fission_kwargs()).eval()
     mimo = SCFormerFission(**fission_kwargs(num_passes=3)).eval()
     missing, unexpected = mimo.load_state_dict(single.state_dict(), strict=False)
-    assert sorted(missing) == ['feedback_conv.bias', 'feedback_conv.weight', 'pass_emb']
+    assert {k.split('.')[0] for k in missing} == {'feedback_conv', 'mimo_masks', 'pass_emb'}
     assert unexpected == []
     with torch.no_grad():
         assert torch.allclose(mimo(audio), single(audio), atol=1e-6)
+
+
+def randomize(model):
+    with torch.no_grad():
+        for name, parameter in model.named_parameters():
+            if name.startswith(('feedback_conv', 'mimo_masks', 'pass_emb')):
+                parameter.normal_(std=0.05)
+    return model
+
+
+def test_mimo_estimates_add_up_to_the_mixture(audio):
+    torch.manual_seed(0)
+    model = randomize(SCFormerFission(**fission_kwargs(sources=['vocals', 'other'], num_passes=2))).eval()
+    assert not model.residual_source  # two sources cover the mixture
+    with torch.no_grad():
+        frames = 348
+        mixture = model.istft(model.stft(audio, frames).unsqueeze(1), audio.shape[-1])[:, 0]
+        separated = model(audio)
+        torch.testing.assert_close(separated.sum(1), mixture, atol=1e-5, rtol=0)
+        # active_stem_ids only selects the output, a pass still uses all the sources
+        torch.testing.assert_close(model(audio, active_stem_ids=[1]), separated[:, 1:], atol=1e-6, rtol=0)
+
+
+def test_mimo_masks_are_applied_to_the_estimates(audio):
+    # the same step written directly: K x K masks, then the mixture consistency projection
+    torch.manual_seed(0)
+    model = SCFormerFission(**fission_kwargs(num_passes=2))  # vocals and the rest of the mixture
+    assert model.num_estimates == 2 and model.mask_rows == 2
+    shape = (2, 2, 9, 5)
+    est = torch.randn(2, *shape, dtype=torch.complex64).transpose(0, 1)
+    mixture = est.sum(1)
+    mask, difference = torch.randn(2, 4, 9, 5), torch.randn(2, 16, 9, 5)
+    m = model._complex_masks(mask)
+    d = model._complex_masks(difference, 2, 2)
+    vocals = (m + d[:, 0, 0]) * est[:, 0] + (m + d[:, 0, 1]) * est[:, 1]
+    rest = (1 - m + d[:, 1, 0]) * est[:, 0] + (1 - m + d[:, 1, 1]) * est[:, 1]
+    expected = torch.stack([vocals, rest], 1) + ((mixture - vocals - rest) / 2).unsqueeze(1)
+    torch.testing.assert_close(model._mix_estimates(mixture, est, [(mask, difference)]), expected)
+
+
+def test_detach_passes(audio):
+    # with a loss on the last pass only, the embedding of the first pass gets a gradient only through the estimates
+    target = torch.randn(2, 1, 2, audio.shape[-1]) * 0.05
+    losses, first_pass_grads = [], []
+    for detach in (True, False):
+        torch.manual_seed(0)
+        model = randomize(SCFormerFission(**fission_kwargs(num_passes=2, pass_loss_weights=[0, 1],
+                                                           detach_passes=detach))).train()
+        loss = model(audio, target)
+        loss.backward()
+        losses.append(loss.item())
+        first_pass_grads.append(model.pass_emb.grad.view(2, -1)[0].abs().sum().item())
+    assert losses[0] == pytest.approx(losses[1], rel=1e-5)
+    assert first_pass_grads[0] == 0 and first_pass_grads[1] > 0
+    assert SCFormerFission(**fission_kwargs()).detach_passes
+
+
+def test_mimo_needs_two_sources():
+    with pytest.raises(ValueError, match="residual_source"):
+        SCFormerFission(**fission_kwargs(num_passes=2, residual_source=False))
 
 
 @pytest.mark.parametrize("num_passes", [1, 3])
