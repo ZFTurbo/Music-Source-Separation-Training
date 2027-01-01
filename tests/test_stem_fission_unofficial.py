@@ -174,3 +174,15 @@ def test_get_model_from_config(tmp_path):
     path.write_text(yaml.safe_dump(config))
     model, cfg = get_model_from_config("stem_fission_unofficial", str(path))
     assert isinstance(model, StemFission)
+
+
+@pytest.mark.parametrize("official", [False, True])
+def test_features_do_not_depend_on_the_outer_autocast(official):
+    # train.py and demix run the model under autocast: the resampler and the mel filters must stay in fp32
+    torch.manual_seed(0)
+    encoder = pf.build_feature_extractor(None, model_overrides=dict(embed_dim=32, depth=2, num_heads=2))
+    audio = torch.randn(1, 2, 44100) * 0.1
+    expected, _ = encoder(audio, 44100, 8, official=official)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        features, _ = encoder(audio, 44100, 8, official=official)
+    torch.testing.assert_close(features, expected, rtol=0, atol=0)
