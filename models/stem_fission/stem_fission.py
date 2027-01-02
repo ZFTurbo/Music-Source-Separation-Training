@@ -56,6 +56,7 @@ class StemFission(nn.Module):
         residual: Stem computed as the mixture minus all the others.
         encoder_checkpoint: Weights of the frozen encoder. They are never saved in MSST checkpoints.
         encoder_dim, encoder_depth, encoder_heads: Size of the encoder.
+        encoder_loudest_channel: Encode the louder channel instead of the mean of both (dereverb-v1-Large).
         refinement_passes: Passes that the separators were trained with, 0 for a single-pass model.
         inference_passes: Passes in inference. Default: refinement_passes.
         pass_loss_weights: Weight of every pass in the loss. Default: 1, 2, 3, ...
@@ -74,6 +75,7 @@ class StemFission(nn.Module):
             encoder_dim: int = 1280,
             encoder_depth: int = 32,
             encoder_heads: int = 16,
+            encoder_loudest_channel: bool = False,
             dim: int = 512,
             heads: int = 8,
             bands: int = 256,
@@ -82,6 +84,7 @@ class StemFission(nn.Module):
             strides: Sequence[int] = (1,) * 8,
             conv_kernel: int = 0,
             value_gain: bool = False,
+            band_bias: bool = False,
             refinement_passes: int = 0,
             inference_passes: Optional[int] = None,
             pass_loss_weights: Optional[Sequence[float]] = None,
@@ -95,7 +98,8 @@ class StemFission(nn.Module):
         self.stems = list(stems)
         self.residual = residual
         self.encoder_checkpoint = encoder_checkpoint
-        self.encoder_config = EncoderConfig(dim=encoder_dim, depth=encoder_depth, heads=encoder_heads)
+        self.encoder_config = EncoderConfig(
+            dim=encoder_dim, depth=encoder_depth, heads=encoder_heads, loudest_channel=encoder_loudest_channel)
 
         outputs = [name for separator in separators for name in separator['stems']]
         unknown = set(self.stems) - set(outputs) - {residual}
@@ -112,7 +116,7 @@ class StemFission(nn.Module):
                 stems=len(names), dim=dim, heads=heads, bands=bands, spectral_dim=spectral_dim,
                 spectral_heads=spectral_heads, feature_layers=encoder_depth + 1,
                 refinement_passes=refinement_passes, strides=tuple(strides), conv_kernel=conv_kernel,
-                value_gain=value_gain, use_checkpoint=use_torch_checkpoint,
+                value_gain=value_gain, band_bias=band_bias, use_checkpoint=use_torch_checkpoint,
                 checkpoint_chunks=checkpoint_chunks,
             ))
             if separator.get('checkpoint'):

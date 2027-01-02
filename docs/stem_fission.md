@@ -17,11 +17,13 @@ The re-implementation that was written from the paper is a separate model,
 | v1-Large | vocals, drums, bass, other | `configs/config_musdb18_stem_fission_v1_large.yaml` | encoder (3.4 GB), vocals, drums, bass (0.26 GB each) |
 | v1-Large | vocals | `configs/config_vocals_stem_fission_v1_large.yaml` | encoder, vocals |
 | v1-Small | vocals, drums, bass, other | `configs/config_musdb18_stem_fission_v1_small.yaml` | encoder (1.6 GB), separator (0.16 GB) |
+| dereverb-v1-Large | vocals (dry), reverb | `configs/config_dereverb_stem_fission_v1_large.yaml` | its own encoder (3.4 GB), separator (0.28 GB) |
 
 - **v1-Large** has one separator per stem, and each refines its estimate in 3 passes. `other` is the mixture minus
   the three stems. One stem takes a third of the time of four.
 - **v1-Small** has one separator for all stems and a single pass.
-- `dereverb-v1-Large` is not supported.
+- **dereverb-v1-Large** removes the reverb from isolated vocals, such as the vocals of the other models. It is not made
+  for full mixes or other instruments. It has one separator and a single pass. `reverb` is the input minus the dry vocals.
 
 ## Setup
 
@@ -30,7 +32,7 @@ No extra dependencies are needed. Download the weights to `pretrained/stem_fissi
 ```python
 from huggingface_hub import snapshot_download
 
-snapshot_download("facebook/stem-fission", allow_patterns="stem-fission-v1-Large-*.pt",  # or v1-Small
+snapshot_download("facebook/stem-fission", allow_patterns="stem-fission-v1-Large-*.pt",  # or v1-Small, dereverb-v1-Large
                   local_dir="pretrained/stem_fission")
 ```
 
@@ -59,7 +61,7 @@ The quality settings of the official code are two numbers in the config:
 |---|---:|---:|
 | `medium` (default of v1-Small) | 1 | 2 |
 | `high` | 3 | 2 |
-| `highest` (default of v1-Large) | 3 | 4 |
+| `highest` (default of v1-Large and dereverb-v1-Large) | 3 | 4 |
 
 Keep the chunk size of 8 s (352800 samples), the released models were made for it.
 
@@ -71,6 +73,10 @@ code by at most 1.4e-6. On a GPU in bf16, the stems match the official output at
 The chunks are cut and crossfaded in the same way, but the official code encodes an incomplete last chunk without padding,
 and MSST with it. Only the end of a song differs: the last 2 s with `num_overlap: 4`, the last 4 s with 2. More of it
 differs in excerpts that are too short for MSST to extend their edges (up to 12 s with `num_overlap: 4`).
+
+For `dereverb-v1-Large` the official code does not extend the song by reflection, and its last chunk is moved back to end
+with the song. `inference.extend_edges: false` in the config does the same, so the chunks are identical. Only songs
+shorter than 8 s differ: MSST encodes them with zero padding, the official code without it.
 
 ## MVSEP leaderboard results
 
@@ -130,8 +136,9 @@ If memory is still short, reduce `audio.chunk_size` and set `inference.chunk_siz
 | `separators` | Released separators: the `stems` that each returns, in its own order, and its `checkpoint`. Those that `stems` don't need are not loaded. |
 | `residual` | Stem computed as the mixture minus the others. |
 | `encoder_checkpoint`, `encoder_dim`, `encoder_depth` | The frozen encoder. |
-| `dim`, `heads`, `bands`, `spectral_dim`, `spectral_heads`, `strides`, `conv_kernel`, `value_gain` | Size of the separators. They belong to the weights. |
-| `refinement_passes` | Passes that the separators were trained with, 0 for v1-Small. |
+| `encoder_loudest_channel` | The encoder gets the louder channel instead of the mean of both (dereverb-v1-Large). |
+| `dim`, `heads`, `bands`, `spectral_dim`, `spectral_heads`, `strides`, `conv_kernel`, `value_gain`, `band_bias` | Size of the separators. They belong to the weights. |
+| `refinement_passes` | Passes that the separators were trained with, 0 for v1-Small and dereverb-v1-Large. |
 | `inference_passes`, `pass_loss_weights` | Passes in inference, and the weight of every pass in the loss. |
 | `multi_stft_*` | The STFT part of the loss. |
 | `use_torch_checkpoint`, `checkpoint_chunks` | Memory in training. |

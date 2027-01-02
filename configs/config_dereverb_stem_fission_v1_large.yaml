@@ -1,0 +1,69 @@
+# Official Stem Fission dereverb-v1-Large: removes the reverb from isolated vocals (https://github.com/facebookresearch/stem-fission).
+# The stem names can be changed, e.g. `vocals` to `dry`: in `stems`, `separators`, `instruments` and `target_instrument`.
+# Weights and settings: docs/stem_fission.md
+
+audio:
+  chunk_size: 352800        # 8 s: the released models always work on 8 s chunks
+  hop_length: 441
+  n_fft: 2048
+  num_channels: 2
+  sample_rate: 44100
+  min_mean_abs: 0.001
+
+model:
+  stems: [vocals]           # same as training.target_instrument
+  separators:
+  - stems: [vocals]
+    checkpoint: pretrained/stem_fission/stem-fission-dereverb-v1-Large-separator-c089cc9b.pt
+  residual: reverb          # input minus the dry vocals
+  encoder_checkpoint: pretrained/stem_fission/stem-fission-dereverb-v1-Large-encoder-1b0c2502.pt  # frozen, never saved in checkpoints
+  encoder_dim: 1280
+  encoder_depth: 32
+  encoder_loudest_channel: true  # the encoder gets the louder channel, not the mean of both
+  dim: 512
+  heads: 8
+  bands: 256
+  spectral_dim: 192
+  spectral_heads: 8
+  strides: [1, 1, 1, 1, 1, 1, 1, 1]
+  value_gain: true
+  band_bias: true
+  refinement_passes: 0      # the model works in a single pass
+  # training loss: waveform L1 + multi-resolution complex STFT L1 (chosen here, the authors did not release theirs)
+  multi_stft_resolution_loss_weight: 1.0
+  multi_stft_resolutions_window_sizes: [4096, 2048, 1024, 512, 256]
+  multi_stft_hop_size: 147
+  use_torch_checkpoint: true    # much less memory in training, slower
+  checkpoint_chunks: 8          # more: less memory in training
+
+training:
+  batch_size: 1
+  gradient_accumulation_steps: 8
+  grad_clip: 1.0
+  instruments:
+  - vocals
+  - reverb
+  target_instrument: vocals
+  lr: 1.0e-05
+  optimizer: adamw
+  num_epochs: 1000
+  num_steps: 1000
+  patience: 2
+  reduce_factor: 0.95
+  q: 0.95
+  coarse_loss_clip: true
+  ema_momentum: 0.999
+  other_fix: false
+  use_amp: true
+  amp_dtype: bfloat16           # the released precision
+
+augmentations:
+  enable: true
+  loudness: true
+  loudness_min: 0.5
+  loudness_max: 1.5
+
+inference:
+  batch_size: 1
+  num_overlap: 4            # default of the official code (quality "highest"), 2 is twice as fast
+  extend_edges: false       # like the official code: the song is not extended by reflection

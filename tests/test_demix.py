@@ -116,6 +116,36 @@ class TestDemixWindows(unittest.TestCase):
             result = self.demix(mix, ChunkPositionModel(), 1, float(overlap))
             np.testing.assert_array_equal(result, self.demix(mix, ChunkPositionModel(), 1, overlap))
 
+    def test_without_extended_edges(self):
+        # the chunks of the official Stem Fission dereverb code: the last one ends with the track
+        for length, overlap, expected in (
+            (30, 4, [0]), (100, 4, [0]), (101, 4, [0, 1]), (200, 4, [0, 25, 50, 75, 100]),
+            (210, 2, [0, 50, 100, 110]), (250, 1, [0, 100, 150]),
+        ):
+            for batch_size in (1, 3):
+                with self.subTest(length=length, overlap=overlap, batch=batch_size):
+                    config = self.config(batch_size, overlap)
+                    config.inference.extend_edges = False
+                    mix = np.tile(np.arange(1, length + 1, dtype=np.float32), (2, 1))
+                    chunks = []
+
+                    def model(x):
+                        chunks.extend(x)
+                        return x[:, None]
+
+                    result = model_utils.demix(config, model, mix, 'cpu', 'stem_fission')['vocals']
+                    np.testing.assert_allclose(result, mix, rtol=1e-6)
+                    self.assertEqual([int(chunk[0, 0]) - 1 for chunk in chunks], expected)
+                    # a track shorter than a chunk is padded with zeros, longer ones are never padded
+                    self.assertEqual(int((torch.stack(chunks) == 0).sum()), 2 * max(0, 100 - length))
+
+    def test_extended_edges_are_the_default(self):
+        mix = np.random.default_rng(0).normal(0, 1, (2, 513)).astype(np.float32)
+        config = self.config(2, 4)
+        config.inference.extend_edges = True
+        result = model_utils.demix(config, ChunkPositionModel(), mix, 'cpu', 'mdx23c')['vocals']
+        np.testing.assert_array_equal(result, self.demix(mix, ChunkPositionModel(), 2, 4))
+
     def test_overlap_below_one_is_rejected(self):
         for overlap in (0, 0.9):
             with self.assertRaisesRegex(ValueError, 'below 1'):

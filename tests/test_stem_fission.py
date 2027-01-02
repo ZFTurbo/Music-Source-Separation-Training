@@ -18,6 +18,8 @@ LARGE = dict(separators=[{'stems': ['vocals']}, {'stems': ['drums']}, {'stems': 
              refinement_passes=3, strides=[1, 1])
 SMALL = dict(separators=[{'stems': ['drums', 'bass', 'other', 'vocals']}], strides=[1, 2, 4, 2, 1],
              conv_kernel=3, value_gain=True)
+DEREVERB = dict(separators=[{'stems': ['vocals']}], residual='reverb', strides=[1, 1], value_gain=True,
+                band_bias=True, encoder_loudest_channel=True)
 
 
 @pytest.fixture(autouse=True)
@@ -129,7 +131,8 @@ def test_encoder_is_not_part_of_the_checkpoint(audio):
     assert len(sf._ENCODERS) == 1
 
 
-@pytest.mark.parametrize('variant, stems', [(LARGE, ['vocals']), (LARGE, FOUR), (SMALL, FOUR)])
+@pytest.mark.parametrize('variant, stems', [
+    (LARGE, ['vocals']), (LARGE, FOUR), (SMALL, FOUR), (DEREVERB, ['vocals'])])
 def test_checkpointing_does_not_change_loss_and_gradients(audio, variant, stems):
     target = torch.randn(2, len(stems), 2, audio.shape[-1]) * 0.05
     results = []
@@ -168,6 +171,7 @@ def test_active_stem_ids(audio):
     ('musdb18_stem_fission_v1_large', FOUR, 194.4),
     ('vocals_stem_fission_v1_large', ['vocals'], 64.8),
     ('musdb18_stem_fission_v1_small', FOUR, 40.4),
+    ('dereverb_stem_fission_v1_large', ['vocals'], 69.0),
 ])
 def test_shipped_configs(tmp_path, name, stems, parameters):
     from utils.model_utils import prefer_target_instrument
@@ -186,6 +190,27 @@ def test_shipped_configs(tmp_path, name, stems, parameters):
     assert model.stems == stems == list(prefer_target_instrument(config))
     assert config.inference.get('chunk_size', config.audio.chunk_size) == 8 * 44100
     assert sum(p.numel() for p in model.parameters()) / 1e6 == pytest.approx(parameters, abs=0.1)
+
+
+def test_dereverb_options_reach_the_networks(audio):
+    model = build(DEREVERB, stems=['vocals', 'reverb']).eval()
+    network = model.separators['vocals']
+    assert model.encoder_config.loudest_channel
+    assert all(layer.band.attention.bias.shape == (2, 6, 6) and layer.time.attention.bias is None
+               for layer in network.layers)
+    audio = torch.stack([audio[:, 0], 0.1 * audio[:, 1]], dim=1)
+    left = audio[:, :1].expand(-1, 2, -1)
+    with torch.no_grad():
+        # the quieter channel must not change what the encoder sees
+        torch.testing.assert_close(model._features(audio), model._features(left))
+        output = model(audio)
+        torch.testing.assert_close(output.sum(1), audio, atol=1e-5, rtol=0)
+        attention, x = network.layers[0].band.attention, torch.randn(3, 6, 16)
+        rotary = rotary_embedding(torch.zeros(6, 32))
+        attention.bias.normal_(std=10)
+        biased = attention(x, rotary)
+        attention.bias.zero_()
+        assert not torch.allclose(attention(x, rotary), biased, rtol=1e-2)
 
 
 def test_half_inference_runs_without_autocast(audio):

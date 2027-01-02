@@ -227,6 +227,10 @@ def demix(
     acc_device = _get_accumulation_device(device, (num_instruments + 1) * mix.numel() * 4 * 1.5)
     mix = mix.to(acc_device)
 
+    # inference.extend_edges: false (generic mode): the track is not extended by reflection, and the last chunk
+    # is moved back to end with the track, instead of being padded
+    extend_edges = mode == 'demucs' or 'extend_edges' not in config.inference or config.inference.extend_edges
+
     # Define processing parameters based on the mode
     if mode == 'demucs':
         chunk_size = config.training.samplerate * config.training.segment
@@ -248,8 +252,15 @@ def demix(
             # Chunks do not overlap, so there is nothing to crossfade with
             windowing_array = torch.ones(chunk_size, device=acc_device)
         # Add padding for generic mode to handle edge artifacts
-        if length_init > 2 * border and border > 0:
+        add_border = extend_edges and length_init > 2 * border and border > 0
+        if add_border:
             mix = nn.functional.pad(mix, (border, border), mode="reflect")
+
+    if extend_edges:
+        starts = list(range(0, mix.shape[1], step))
+    else:
+        last_start = max(0, mix.shape[1] - chunk_size)
+        starts = [*range(0, last_start, step), last_start]
 
     batch_size = config.inference.batch_size
     pad_batch = is_compiled_model(model)
@@ -266,7 +277,6 @@ def demix(
             result = torch.zeros(req_shape, dtype=torch.float32, device=acc_device)
             counter = torch.zeros(mix.shape[-1], dtype=torch.float32, device=acc_device)
 
-            i = 0
             batch_data = []
             batch_locations = []
             if pbar and should_print:
@@ -276,11 +286,11 @@ def demix(
             else:
                 progress_bar = None
 
-            while i < mix.shape[1]:
+            for i in starts:
                 # Extract chunk and apply padding if necessary
                 part = mix[:, i:i + chunk_size].to(device)
                 chunk_len = part.shape[-1]
-                if mode == "generic" and chunk_len > chunk_size // 2:
+                if mode == "generic" and extend_edges and chunk_len > chunk_size // 2:
                     pad_mode = "reflect"
                 else:
                     pad_mode = "constant"
@@ -288,10 +298,9 @@ def demix(
 
                 batch_data.append(part)
                 batch_locations.append((i, chunk_len))
-                i += step
 
                 # Process batch if it's full or the end is reached
-                if len(batch_data) >= batch_size or i >= mix.shape[1]:
+                if len(batch_data) >= batch_size or i == starts[-1]:
                     arr = torch.stack(batch_data, dim=0)
                     if pad_batch and arr.shape[0] < batch_size:
                         # keep batch shape constant for compiled model (avoid recompilation)
@@ -303,7 +312,7 @@ def demix(
                     for j, (start, seg_len) in enumerate(batch_locations):
                         if mode == "generic":
                             first = start == 0
-                            last = start + step >= mix.shape[1]
+                            last = start == starts[-1]
                             window = windowing_array.clone() if fade_size and (first or last) else windowing_array
                             if fade_size and first:
                                 window[:fade_size] = 1
@@ -329,7 +338,7 @@ def demix(
 
             # Remove padding for generic mode
             if mode == "generic":
-                if length_init > 2 * border and border > 0:
+                if add_border:
                     estimated_sources = estimated_sources[..., border:-border]
 
             # nan_to_num on accumulation device (GPU) is much faster than numpy on CPU (~0.1 sec for a 1 min track)
